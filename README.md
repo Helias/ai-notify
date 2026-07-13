@@ -6,6 +6,8 @@ Play a sound when an AI coding agent finishes or needs your attention, but only 
 terminal window is **not** focused.  
 No noise while you are watching it work, a bell when you have switched away.
 
+Here is a [Medium article](https://medium.com/engineering-in-the-age-of-ai/ai-notify-context-aware-notifications-for-multi-tasking-developers-3614635398ec) about this project.
+
 <h3>Platforms: <img src="assets/linux.png" height="18" align="top"> Linux (Ubuntu), <img src="assets/apple.svg" height="18" align="top"> macOS, and <img src="assets/windows.svg" height="18" align="top"> Windows</h3>
 <h3>Agents: <img src="assets/claude.svg" height="18" align="top"> <a href="#claude-code">Claude Code</a>, <img src="assets/codex.svg" height="18" align="top"> <a href="#codex">Codex</a>, and <img src="assets/opencode.svg" height="18" align="top"> <a href="#opencode">opencode</a></h3>
 
