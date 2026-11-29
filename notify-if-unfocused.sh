@@ -57,7 +57,7 @@ for i in range(desktop.get_child_count()):
         for j in range(app.get_child_count()):
             win = app.get_child_at_index(j)
             if win and win.get_state_set().contains(Atspi.StateType.ACTIVE):
-                print(app.get_process_id())
+                print(app.get_process_id(), flush=True)
                 break
     except Exception:
         pass
