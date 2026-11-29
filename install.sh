@@ -173,6 +173,19 @@ select_targets "$@"
 reqs=()
 { [ "$DO_CLAUDE" = 1 ] || [ "$DO_CODEX" = 1 ] || [ "$DO_ANTIGRAVITY" = 1 ]; } && reqs+=(jq)
 [ "$(uname -s)" = "Darwin" ] || reqs+=(xdotool)
+# The focus check depends on the session and desktop, detected by sourcing the script itself.
+# xdotool covers X11 and XWayland windows everywhere; sway and Hyprland also need jq.
+SESSION="" DESKTOP=""
+if [ "$(uname -s)" != "Darwin" ]; then
+  # shellcheck source=/dev/null
+  . "$SRC/notify-if-unfocused.sh"
+  SESSION="$(session_type)"
+  DESKTOP="$(desktop_name)"
+  echo "Focus detection: ${SESSION:-no graphical} session, ${DESKTOP} desktop."
+  case "$SESSION/$DESKTOP" in
+    wayland/sway|wayland/hyprland) [[ " ${reqs[*]} " == *" jq "* ]] || reqs+=(jq) ;;
+  esac
+fi
 [ ${#reqs[@]} -gt 0 ] && { ensure_deps "${reqs[@]}" || true; }
 
 if [ "$(uname -s)" != "Darwin" ] \
@@ -188,6 +201,39 @@ if { [ "$DO_CLAUDE" = 1 ] || [ "$DO_CODEX" = 1 ] || [ "$DO_ANTIGRAVITY" = 1 ]; }
 fi
 
 chmod +x "$SRC/notify-if-unfocused.sh"
+
+has_atspi() { python3 -c 'import gi; gi.require_version("Atspi", "2.0")' >/dev/null 2>&1; }
+
+warn_atspi() {
+  echo "Warning: python3 cannot load the Atspi bindings, so on this Wayland desktop the sound will"
+  echo "  play even when the terminal is focused. Install them, e.g. on Debian/Ubuntu:"
+  echo "  sudo apt install python3-gi gir1.2-atspi-2.0"
+}
+
+# Wayland has no common way to read the focused window; see the README for each desktop.
+if [ "$(uname -s)" != "Darwin" ]; then
+  case "$SESSION/$DESKTOP" in
+    wayland/kde)
+      if ! command -v kdotool >/dev/null 2>&1; then
+        echo "Warning: kdotool not found. On KDE Plasma it is the reliable way to read the focused"
+        echo "  window: https://github.com/jinliu/kdotool (some distributions package it, or run"
+        echo "  'cargo install kdotool'). Without it the script falls back to the accessibility bus."
+        has_atspi || warn_atspi
+      fi ;;
+    wayland/sway|wayland/hyprland)
+      if [ "$DESKTOP" = sway ]; then tool=swaymsg; else tool=hyprctl; fi
+      if ! command -v "$tool" >/dev/null 2>&1 || ! has_jq; then
+        echo "Warning: on $DESKTOP the focused window is read with $tool and jq, and one is missing."
+        echo "  The script falls back to the accessibility bus, which only GTK terminals support."
+        has_atspi || warn_atspi
+      fi ;;
+    wayland/*)
+      has_atspi || warn_atspi ;;
+    "/"*)
+      echo "Warning: no X11 or Wayland session detected, so the sound will always play."
+      echo "  Run install.sh from a desktop terminal to check the focus tools for it." ;;
+  esac
+fi
 
 if [ "$DO_CLAUDE" = 1 ]; then
   echo "Claude Code:"
