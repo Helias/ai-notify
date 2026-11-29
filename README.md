@@ -187,7 +187,7 @@ notifications (a tool needs approval, or the agent asks you a question).
     "agentStop": [
       {
         "type": "command",
-        "bash": "bash [COMMAND_PATH]/notify-if-unfocused.sh",
+        "bash": "bash \"[COMMAND_PATH]/notify-if-unfocused.sh\"",
         "powershell": "powershell -NoProfile -ExecutionPolicy Bypass -File \"[COMMAND_PATH]/notify-if-unfocused.ps1\" -TrustForegroundTerminal",
         "timeoutSec": 5
       }
@@ -196,7 +196,7 @@ notifications (a tool needs approval, or the agent asks you a question).
       {
         "type": "command",
         "matcher": "permission_prompt|elicitation_dialog",
-        "bash": "bash [COMMAND_PATH]/notify-if-unfocused.sh",
+        "bash": "bash \"[COMMAND_PATH]/notify-if-unfocused.sh\"",
         "powershell": "powershell -NoProfile -ExecutionPolicy Bypass -File \"[COMMAND_PATH]/notify-if-unfocused.ps1\" -TrustForegroundTerminal",
         "timeoutSec": 5
       }
@@ -221,10 +221,11 @@ sound player or `xdotool`, and it reads its hooks from `~/snap/copilot-cli/commo
 <details>
 <summary><img src="assets/gemini.svg" height="18" align="top">&nbsp;<b>Gemini CLI</b></summary>
 
-Merge the `hooks` from [`templates/gemini/settings.json`](templates/gemini/settings.json) into
-your `~/.gemini/settings.json`. It fires the script on `AfterAgent` (the agent finished its
-turn) and on the `ToolPermission` notification, which Gemini CLI sends for every confirmation
-dialog, including the questions it asks you.
+Add the `hooks` from [`templates/gemini/settings.json`](templates/gemini/settings.json) to
+your `~/.gemini/settings.json`, next to any hooks you already have for those events. It fires
+the script on `AfterAgent` (the agent finished its turn) and on the `ToolPermission`
+notification, which Gemini CLI sends for every confirmation dialog, including the questions it
+asks you.
 
 ```json
 {
@@ -235,7 +236,7 @@ dialog, including the questions it asks you.
           {
             "name": "ai-notify",
             "type": "command",
-            "command": "bash [COMMAND_PATH]/notify-if-unfocused.sh",
+            "command": "bash \"[COMMAND_PATH]/notify-if-unfocused.sh\"",
             "timeout": 5000
           }
         ]
@@ -248,7 +249,7 @@ dialog, including the questions it asks you.
           {
             "name": "ai-notify",
             "type": "command",
-            "command": "bash [COMMAND_PATH]/notify-if-unfocused.sh",
+            "command": "bash \"[COMMAND_PATH]/notify-if-unfocused.sh\"",
             "timeout": 5000
           }
         ]
@@ -261,7 +262,7 @@ dialog, including the questions it asks you.
 On <img src="assets/windows.svg" height="14" align="top"> **Windows**, use
 [`templates/gemini/settings.windows.json`](templates/gemini/settings.windows.json) instead
 (command set to `powershell -NoProfile -ExecutionPolicy Bypass -File "[COMMAND_PATH]/notify-if-unfocused.ps1" -TrustForegroundTerminal`).
-`./install.sh gemini` or `.\install.ps1 gemini` does the merge for you. Run `/hooks` inside
-Gemini CLI to check that the hooks are loaded.
+`./install.sh gemini` or `.\install.ps1 gemini` does this for you and keeps your own hooks.
+Run `/hooks` inside Gemini CLI to check that the hooks are loaded.
 
 </details>

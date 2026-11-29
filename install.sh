@@ -81,16 +81,29 @@ render() {
   sed "s#\[COMMAND_PATH\]#$SRC#g" "$1"
 }
 
-# Install a JSON config: deep-merge into an existing target with jq (new keys win).
-# Never overwrites: if the target cannot be parsed as JSON, it is left untouched.
+# jq filter for Gemini's settings.json: `*` would replace whole event arrays and drop the
+# user's own hooks, so append ours to each event instead. Any hook named "ai-notify" from an
+# earlier run is removed first (keeps re-runs idempotent), and so is an entry left empty by it.
+GEMINI_MERGE='.[0] as $old | .[1] as $new
+  | def is_ours: type == "object" and .name == "ai-notify";
+    def strip_ours:
+      [ .[] | if (.hooks | type) == "array" and any(.hooks[]; is_ours)
+              then .hooks |= map(select(is_ours | not)) | select(.hooks | length > 0)
+              else . end ];
+  $old | .hooks = reduce ($new.hooks | to_entries[]) as $e ($old.hooks // {};
+      .[$e.key] = ((.[$e.key] // []) | strip_ours) + $e.value)'
+
+# Install a JSON config: deep-merge into an existing target with jq (new keys win), or with
+# the jq filter given as 3rd arg. Never overwrites: if the target cannot be parsed as JSON,
+# it is left untouched.
 install_json() {
-  local src="$1" dst="$2"
+  local src="$1" dst="$2" filter="${3:-.[0] * .[1]}"
   mkdir -p "$(dirname "$dst")"
   local rendered; rendered="$(render "$src")"
 
   if [ -e "$dst" ]; then
     local merged
-    if ! merged="$(printf '%s' "$rendered" | jq -s '.[0] * .[1]' "$dst" - 2>/dev/null)"; then
+    if ! merged="$(printf '%s' "$rendered" | jq -s "$filter" "$dst" - 2>/dev/null)"; then
       echo "  ERROR: $dst is not valid JSON; leaving it untouched. Merge from $src manually." >&2
       return 0
     fi
@@ -211,7 +224,7 @@ fi
 
 if [ "$DO_GEMINI" = 1 ]; then
   echo "Gemini CLI:"
-  install_json "$SRC/templates/gemini/settings.json" "$GEMINI_DST"
+  install_json "$SRC/templates/gemini/settings.json" "$GEMINI_DST" "$GEMINI_MERGE"
 fi
 
 echo "Done."

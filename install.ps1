@@ -122,9 +122,38 @@ function Merge-Json($base, $overlay) {
   return $overlay
 }
 
-# Install a JSON config: deep-merge into an existing target (new keys win). If the target
-# exists but is not valid JSON, leave it untouched and tell the user to merge manually.
-function Install-Json([string]$src, [string]$dst) {
+# Merge for Gemini's settings.json: Merge-Json would replace whole event arrays and drop the
+# user's own hooks, so append ours to each event instead. Any hook named "ai-notify" from an
+# earlier run is removed first (keeps re-runs idempotent), and so is an entry left empty by it.
+function Merge-GeminiHooks($base, $overlay) {
+  $result = [ordered]@{}
+  foreach ($p in $base.PSObject.Properties) { $result[$p.Name] = $p.Value }
+  $hooks = [ordered]@{}
+  if ($base.hooks -is [pscustomobject]) {
+    foreach ($p in $base.hooks.PSObject.Properties) { $hooks[$p.Name] = $p.Value }
+  }
+  foreach ($p in $overlay.hooks.PSObject.Properties) {
+    $kept = @()
+    foreach ($entry in @($hooks[$p.Name])) {
+      if ($null -eq $entry) { continue }
+      $inner = @($entry.hooks)
+      $others = @($inner | Where-Object { $_.name -ne 'ai-notify' })
+      if ($entry.hooks -is [array] -and $others.Count -lt $inner.Count) {
+        if ($others.Count -eq 0) { continue }
+        $entry.hooks = $others
+      }
+      $kept += $entry
+    }
+    $hooks[$p.Name] = $kept + @($p.Value)
+  }
+  $result['hooks'] = [pscustomobject]$hooks
+  return [pscustomobject]$result
+}
+
+# Install a JSON config: deep-merge into an existing target (new keys win), or with the
+# merge function given as 3rd arg. If the target exists but is not valid JSON, leave it
+# untouched and tell the user to merge manually.
+function Install-Json([string]$src, [string]$dst, [scriptblock]$merge) {
   Ensure-Dir $dst
   $rendered = Render $src
   $overlay = $rendered | ConvertFrom-Json
@@ -137,7 +166,7 @@ function Install-Json([string]$src, [string]$dst) {
       Write-Warning "  $dst is not valid JSON; leaving it untouched. Merge from $src manually."
       return
     }
-    $merged = Merge-Json $existing $overlay
+    $merged = if ($merge) { & $merge $existing $overlay } else { Merge-Json $existing $overlay }
     Backup $dst
     Write-Utf8NoBom $dst ((ConvertTo-PrettyJson $merged) + "`n")
     Write-Host "  merged into $dst"
@@ -236,7 +265,7 @@ if ($DO_COPILOT) {
 
 if ($DO_GEMINI) {
   Write-Host 'Gemini CLI:'
-  Install-Json (Join-Path $SRC 'templates\gemini\settings.windows.json') $GEMINI_DST
+  Install-Json (Join-Path $SRC 'templates\gemini\settings.windows.json') $GEMINI_DST ${function:Merge-GeminiHooks}
 }
 
 Write-Host 'Done.'
