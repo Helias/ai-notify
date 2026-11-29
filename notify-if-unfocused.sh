@@ -31,6 +31,14 @@ notify_linux() {
     p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
     [ -z "$p" ] && break
   done
+  # The processes in AI_NOTIFY_ANCESTOR_PIDS, and their ancestors, count as ours too. The opencode
+  # 2.x plugin runs in a background service and passes the opencode clients that have a terminal.
+  for p in ${AI_NOTIFY_ANCESTOR_PIDS:-}; do
+    while [ -n "$p" ] && [ "$p" -gt 1 ]; do
+      ancestors="$ancestors$p "
+      p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
+    done
+  done
 
   [ "$f" -eq 0 ] && play_sound
 }
