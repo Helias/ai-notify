@@ -26,6 +26,9 @@ $CLAUDE_DST = Join-Path $HomeDir '.claude\settings.json'
 $CODEX_DST = Join-Path $HomeDir '.codex\hooks.json'
 $OPENCODE_CONFIG_DST = Join-Path $HomeDir '.config\opencode\opencode.jsonc'
 $OPENCODE_PLUGIN_DST = Join-Path $HomeDir '.config\opencode\plugin\notify.js'
+$CopilotHome = if ($env:COPILOT_HOME) { $env:COPILOT_HOME } else { Join-Path $HomeDir '.copilot' }
+$COPILOT_DST = Join-Path $CopilotHome 'hooks\ai-notify.json'
+$ANTIGRAVITY_DST = Join-Path $HomeDir '.gemini\config\hooks.json'
 
 # Render a template file with [COMMAND_PATH] replaced, returned as a string.
 function Render([string]$path) {
@@ -119,9 +122,19 @@ function Merge-Json($base, $overlay) {
   return $overlay
 }
 
-# Install a JSON config: deep-merge into an existing target (new keys win). If the target
-# exists but is not valid JSON, leave it untouched and tell the user to merge manually.
-function Install-Json([string]$src, [string]$dst) {
+# Merge for Antigravity's hooks.json, which maps hook names to their events: replace only the
+# "ai-notify" entry, so the user's own named hooks stay and re-runs are idempotent.
+function Merge-NamedHooks($base, $overlay) {
+  $result = [ordered]@{}
+  foreach ($p in $base.PSObject.Properties) { $result[$p.Name] = $p.Value }
+  foreach ($p in $overlay.PSObject.Properties) { $result[$p.Name] = $p.Value }
+  return [pscustomobject]$result
+}
+
+# Install a JSON config: deep-merge into an existing target (new keys win), or with the
+# merge function given as 3rd arg. If the target exists but is not valid JSON, leave it
+# untouched and tell the user to merge manually.
+function Install-Json([string]$src, [string]$dst, [scriptblock]$merge) {
   Ensure-Dir $dst
   $rendered = Render $src
   $overlay = $rendered | ConvertFrom-Json
@@ -134,7 +147,7 @@ function Install-Json([string]$src, [string]$dst) {
       Write-Warning "  $dst is not valid JSON; leaving it untouched. Merge from $src manually."
       return
     }
-    $merged = Merge-Json $existing $overlay
+    $merged = if ($merge) { & $merge $existing $overlay } else { Merge-Json $existing $overlay }
     Backup $dst
     Write-Utf8NoBom $dst ((ConvertTo-PrettyJson $merged) + "`n")
     Write-Host "  merged into $dst"
@@ -154,16 +167,28 @@ function Install-File([string]$src, [string]$dst) {
 
 # Decide which agent configs to install. Honors args (e.g. `claude opencode` or `all`);
 # otherwise prompts.
-$DO_CLAUDE = $false; $DO_CODEX = $false; $DO_OPENCODE = $false
+$DO_CLAUDE = $false; $DO_CODEX = $false; $DO_OPENCODE = $false; $DO_COPILOT = $false; $DO_ANTIGRAVITY = $false
+function Select-All {
+  $script:DO_CLAUDE = $true; $script:DO_CODEX = $true; $script:DO_OPENCODE = $true
+  $script:DO_COPILOT = $true; $script:DO_ANTIGRAVITY = $true
+}
+
+# ' (found)' when the agent's command is on PATH, so the menu shows what is installed.
+function Found([string]$cmd) {
+  if (Get-Command $cmd -ErrorAction SilentlyContinue) { ' (found)' } else { '' }
+}
+
 function Select-Targets([string[]]$choice) {
   if (-not $choice -or $choice.Count -eq 0) {
     Write-Host 'Which agent configs do you want to install?'
-    Write-Host '  1) Claude Code'
-    Write-Host '  2) Codex'
-    Write-Host '  3) opencode'
-    Write-Host '  4) All'
-    $reply = Read-Host 'Choose (e.g. 1 3, or 4 for all) [4]'
-    if ([string]::IsNullOrWhiteSpace($reply)) { $reply = '4' }
+    Write-Host "  1) Claude Code$(Found 'claude')"
+    Write-Host "  2) Codex$(Found 'codex')"
+    Write-Host "  3) opencode$(Found 'opencode')"
+    Write-Host "  4) GitHub Copilot CLI$(Found 'copilot')"
+    Write-Host "  5) Antigravity CLI$(Found 'agy')"
+    Write-Host '  6) All'
+    $reply = Read-Host 'Choose (e.g. 1 3, or 6 for all) [6]'
+    if ([string]::IsNullOrWhiteSpace($reply)) { $reply = '6' }
     $choice = $reply -split '[\s,]+'
   }
 
@@ -172,15 +197,17 @@ function Select-Targets([string[]]$choice) {
       '^(1|claude|claude-code|claudecode)$' { $script:DO_CLAUDE = $true }
       '^(2|codex)$'                         { $script:DO_CODEX = $true }
       '^(3|opencode)$'                      { $script:DO_OPENCODE = $true }
-      '^(4|all|a)$' { $script:DO_CLAUDE = $true; $script:DO_CODEX = $true; $script:DO_OPENCODE = $true }
+      '^(4|copilot|copilot-cli)$'           { $script:DO_COPILOT = $true }
+      '^(5|antigravity|agy)$'               { $script:DO_ANTIGRAVITY = $true }
+      '^(6|all|a)$'                         { Select-All }
       '^$' { }
       default { Write-Warning "  Ignoring unknown choice: $c" }
     }
   }
 
-  if (-not ($DO_CLAUDE -or $DO_CODEX -or $DO_OPENCODE)) {
+  if (-not ($DO_CLAUDE -or $DO_CODEX -or $DO_OPENCODE -or $DO_COPILOT -or $DO_ANTIGRAVITY)) {
     Write-Host 'Nothing selected; defaulting to All.'
-    $script:DO_CLAUDE = $true; $script:DO_CODEX = $true; $script:DO_OPENCODE = $true
+    Select-All
   }
 }
 
@@ -208,6 +235,18 @@ if ($DO_OPENCODE) {
     Install-File (Join-Path $SRC 'templates\opencode\opencode.jsonc') $OPENCODE_CONFIG_DST
   }
   Install-File (Join-Path $SRC 'templates\opencode\plugin\notify.windows.js') $OPENCODE_PLUGIN_DST
+}
+
+if ($DO_COPILOT) {
+  Write-Host 'GitHub Copilot CLI:'
+  # Copilot loads every *.json in its hooks dir, so ai-notify gets a file of its own.
+  # The template carries both the bash and the powershell command.
+  Install-File (Join-Path $SRC 'templates\copilot\hooks.json') $COPILOT_DST
+}
+
+if ($DO_ANTIGRAVITY) {
+  Write-Host 'Antigravity CLI:'
+  Install-Json (Join-Path $SRC 'templates\antigravity\hooks.windows.json') $ANTIGRAVITY_DST ${function:Merge-NamedHooks}
 }
 
 Write-Host 'Done.'

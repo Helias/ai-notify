@@ -1,0 +1,23 @@
+{
+  "ai-notify": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "bash \"[COMMAND_PATH]/notify-if-unfocused.sh\"",
+        "timeout": 5
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^ask_question$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"[COMMAND_PATH]/notify-if-unfocused.sh\" >/dev/null; echo '{\"decision\":\"allow\"}'",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
