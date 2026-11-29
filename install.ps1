@@ -25,7 +25,9 @@ $HomeDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
 $CLAUDE_DST = Join-Path $HomeDir '.claude\settings.json'
 $CODEX_DST = Join-Path $HomeDir '.codex\hooks.json'
 $OPENCODE_CONFIG_DST = Join-Path $HomeDir '.config\opencode\opencode.jsonc'
-$OPENCODE_PLUGIN_DST = Join-Path $HomeDir '.config\opencode\plugin\notify.js'
+$OPENCODE_CLI_DST = Join-Path $HomeDir '.config\opencode\cli.json'
+$OPENCODE_PLUGIN_DST = Join-Path $HomeDir '.config\opencode\plugins\notify.js'
+$OPENCODE_LEGACY_PLUGIN = Join-Path $HomeDir '.config\opencode\plugin\notify.js'
 $CopilotHome = if ($env:COPILOT_HOME) { $env:COPILOT_HOME } else { Join-Path $HomeDir '.copilot' }
 $COPILOT_DST = Join-Path $CopilotHome 'hooks\ai-notify.json'
 $ANTIGRAVITY_DST = Join-Path $HomeDir '.gemini\config\hooks.json'
@@ -230,11 +232,20 @@ if ($DO_OPENCODE) {
   # opencode.jsonc may contain comments, which the JSON parser cannot merge, so never
   # touch an existing one.
   if (Test-Path -LiteralPath $OPENCODE_CONFIG_DST) {
-    Write-Host "  $OPENCODE_CONFIG_DST exists; leaving it untouched. Merge the 'tui.attention' block from $SRC\templates\opencode\opencode.jsonc manually."
+    Write-Host "  $OPENCODE_CONFIG_DST exists; leaving it untouched. On opencode 1.x, merge the 'tui.attention' block from $SRC\templates\opencode\opencode.jsonc manually."
   } else {
     Install-File (Join-Path $SRC 'templates\opencode\opencode.jsonc') $OPENCODE_CONFIG_DST
   }
-  Install-File (Join-Path $SRC 'templates\opencode\plugin\notify.windows.js') $OPENCODE_PLUGIN_DST
+  # opencode 2.x reads the TUI attention settings from cli.json instead of opencode.jsonc.
+  Install-Json (Join-Path $SRC 'templates\opencode\cli.json') $OPENCODE_CLI_DST
+  Install-File (Join-Path $SRC 'templates\opencode\plugins\notify.windows.js') $OPENCODE_PLUGIN_DST
+  # Older installs used plugin\notify.js. Leaving it next to plugins\notify.js would load the
+  # plugin twice, so move it aside (a .bak.* name is not picked up as a plugin).
+  if (Test-Path -LiteralPath $OPENCODE_LEGACY_PLUGIN) {
+    Backup $OPENCODE_LEGACY_PLUGIN
+    Remove-Item -LiteralPath $OPENCODE_LEGACY_PLUGIN -Force
+    Write-Host "  removed old $OPENCODE_LEGACY_PLUGIN"
+  }
 }
 
 if ($DO_COPILOT) {
