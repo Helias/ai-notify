@@ -142,10 +142,35 @@ instead (command set to `powershell -NoProfile -ExecutionPolicy Bypass -File "[C
 <details>
 <summary><img src="assets/opencode.svg" height="18" align="top">&nbsp;<b>opencode</b></summary>
 
-Two files under `~/.config/opencode/`:
+Works with opencode 2.x and with 1.x from 1.3.4 on. Files under `~/.config/opencode/`:
 
-1. [`templates/opencode/opencode.jsonc`](templates/opencode/opencode.jsonc) enables the built-in
-   attention notification:
+1. [`templates/opencode/plugins/notify.js`](templates/opencode/plugins/notify.js) goes in
+   `~/.config/opencode/plugins/` and runs the script when a turn ends: on
+   `session.execution.succeeded` or `session.execution.failed` in opencode 2.x (subagent sessions
+   are skipped), on `session.idle` in 1.x. Remember to replace `[COMMAND_PATH]` inside it. If you
+   installed an older version, delete `~/.config/opencode/plugin/notify.js`, or opencode loads
+   the plugin twice.
+
+   On <img src="assets/windows.svg" height="14" align="top"> **Windows**, use
+   [`templates/opencode/plugins/notify.windows.js`](templates/opencode/plugins/notify.windows.js)
+   instead — it invokes `notify-if-unfocused.ps1` via `powershell`. `.\install.ps1 opencode`
+   installs it for you.
+
+2. [`templates/opencode/cli.json`](templates/opencode/cli.json) enables the built-in attention
+   notification in opencode 2.x:
+
+   ```json
+   {
+     "$schema": "https://opencode.ai/v2/cli.json",
+     "attention": {
+       "notifications": true,
+       "sound": true
+     }
+   }
+   ```
+
+3. On opencode 1.x, [`templates/opencode/opencode.jsonc`](templates/opencode/opencode.jsonc)
+   does the same through `tui.attention`:
 
    ```jsonc
    {
@@ -159,12 +184,7 @@ Two files under `~/.config/opencode/`:
    }
    ```
 
-2. [`templates/opencode/plugin/notify.js`](templates/opencode/plugin/notify.js) runs the script on
-   `session.idle`. Remember to replace `[COMMAND_PATH]` inside it.
-
-   On <img src="assets/windows.svg" height="14" align="top"> **Windows**, use
-   [`templates/opencode/plugin/notify.windows.js`](templates/opencode/plugin/notify.windows.js)
-   instead — it invokes `notify-if-unfocused.ps1` via `powershell`. `.\install.ps1 opencode`
-   installs it for you. (`opencode.jsonc` is identical on every platform.)
+   The config files are identical on every platform. `./install.sh opencode` merges `cli.json`
+   and writes `opencode.jsonc` only if you don't have one yet.
 
 </details>

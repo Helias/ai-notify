@@ -1,0 +1,41 @@
+import { spawn } from "node:child_process";
+
+const COMMAND = "powershell";
+const ARGS = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "[COMMAND_PATH]/notify-if-unfocused.ps1"];
+
+const notify = () =>
+  new Promise((resolve) => {
+    const child = spawn(COMMAND, ARGS, { stdio: "ignore", windowsHide: true });
+    child.on("error", resolve);
+    child.on("exit", resolve);
+  });
+
+// One default export serves both plugin APIs: opencode 2.x calls setup(), opencode 1.x
+// (1.3.4 or newer) calls server().
+export default {
+  id: "ai-notify",
+
+  // opencode 2.x has no session.idle event; a finished turn ends with session.execution.succeeded
+  // or session.execution.failed. Subagent sessions (those with a parentID) are skipped so only the
+  // top-level turn notifies.
+  async setup(ctx) {
+    const controller = new AbortController();
+    (async () => {
+      const types = ["session.execution.succeeded", "session.execution.failed"];
+      for await (const event of ctx.event.subscribe({ types, signal: controller.signal })) {
+        const session = await ctx.session.get({ sessionID: event.data.sessionID }).catch(() => undefined);
+        if (session?.parentID) continue;
+        await notify();
+      }
+    })().catch(() => {});
+    return () => controller.abort();
+  },
+
+  async server() {
+    return {
+      event: async ({ event }) => {
+        if (event.type === "session.idle") await notify();
+      },
+    };
+  },
+};

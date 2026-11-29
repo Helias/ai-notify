@@ -7,7 +7,9 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLAUDE_DST="$HOME/.claude/settings.json"
 CODEX_DST="$HOME/.codex/hooks.json"
 OPENCODE_CONFIG_DST="$HOME/.config/opencode/opencode.jsonc"
-OPENCODE_PLUGIN_DST="$HOME/.config/opencode/plugin/notify.js"
+OPENCODE_CLI_DST="$HOME/.config/opencode/cli.json"
+OPENCODE_PLUGIN_DST="$HOME/.config/opencode/plugins/notify.js"
+OPENCODE_LEGACY_PLUGIN="$HOME/.config/opencode/plugin/notify.js"
 
 has_jq() { command -v jq >/dev/null 2>&1; }
 
@@ -185,11 +187,26 @@ if [ "$DO_OPENCODE" = 1 ]; then
   echo "opencode:"
   # opencode.jsonc may contain comments, which jq cannot merge, so never touch an existing one.
   if [ -e "$OPENCODE_CONFIG_DST" ]; then
-    echo "  $OPENCODE_CONFIG_DST exists; leaving it untouched. Merge the 'tui.attention' block from $SRC/templates/opencode/opencode.jsonc manually."
+    echo "  $OPENCODE_CONFIG_DST exists; leaving it untouched. On opencode 1.x, merge the 'tui.attention' block from $SRC/templates/opencode/opencode.jsonc manually."
   else
     install_file "$SRC/templates/opencode/opencode.jsonc" "$OPENCODE_CONFIG_DST"
   fi
-  install_file "$SRC/templates/opencode/plugin/notify.js" "$OPENCODE_PLUGIN_DST"
+  # opencode 2.x reads the TUI attention settings from cli.json instead of opencode.jsonc.
+  if has_jq; then
+    install_json "$SRC/templates/opencode/cli.json" "$OPENCODE_CLI_DST"
+  elif [ -e "$OPENCODE_CLI_DST" ]; then
+    echo "  jq not found; leaving $OPENCODE_CLI_DST untouched. Merge the 'attention' block from $SRC/templates/opencode/cli.json manually."
+  else
+    install_file "$SRC/templates/opencode/cli.json" "$OPENCODE_CLI_DST"
+  fi
+  install_file "$SRC/templates/opencode/plugins/notify.js" "$OPENCODE_PLUGIN_DST"
+  # Older installs used plugin/notify.js. Leaving it next to plugins/notify.js would load the
+  # plugin twice, so move it aside (a .bak.* name is not picked up as a plugin).
+  if [ -e "$OPENCODE_LEGACY_PLUGIN" ]; then
+    backup "$OPENCODE_LEGACY_PLUGIN"
+    rm -f "$OPENCODE_LEGACY_PLUGIN"
+    echo "  removed old $OPENCODE_LEGACY_PLUGIN"
+  fi
 fi
 
 echo "Done."
