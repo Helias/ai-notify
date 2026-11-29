@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[COMMAND_PATH]/notify-if-unfocused.sh",
+            "command": "\"[COMMAND_PATH]/notify-if-unfocused.sh\"",
             "timeout": 5
           }
         ]

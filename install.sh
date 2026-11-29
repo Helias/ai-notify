@@ -12,6 +12,7 @@ OPENCODE_PLUGIN_DST="$HOME/.config/opencode/plugins/notify.js"
 OPENCODE_LEGACY_PLUGIN="$HOME/.config/opencode/plugin/notify.js"
 COPILOT_DST="${COPILOT_HOME:-$HOME/.copilot}/hooks/ai-notify.json"
 ANTIGRAVITY_DST="$HOME/.gemini/config/hooks.json"
+PI_DST="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/extensions/ai-notify.js"
 
 has_jq() { command -v jq >/dev/null 2>&1; }
 
@@ -78,9 +79,12 @@ backup() {
   echo "  backed up existing $f -> $b"
 }
 
-# Render a source file with [COMMAND_PATH] replaced, to stdout.
+# Render a source file with [COMMAND_PATH] replaced, to stdout. The templates wrap the
+# placeholder in shell double quotes, so paths with spaces work; a path containing ", $, ` or \
+# still breaks the rendered commands.
 render() {
-  sed "s#\[COMMAND_PATH\]#$SRC#g" "$1"
+  local src_sed; src_sed=$(printf '%s' "$SRC" | sed 's/[\\&#]/\\&/g')
+  sed "s#\[COMMAND_PATH\]#$src_sed#g" "$1"
 }
 
 # jq filter for Antigravity's hooks.json, which maps hook names to their events: replace only
@@ -121,9 +125,9 @@ install_file() {
 
 # Decide which agent configs to install. Honors CLI args (e.g. `./install.sh claude opencode`
 # or `all`); otherwise prompts. Sets DO_CLAUDE / DO_CODEX / DO_OPENCODE / DO_COPILOT /
-# DO_ANTIGRAVITY.
-DO_CLAUDE=0 DO_CODEX=0 DO_OPENCODE=0 DO_COPILOT=0 DO_ANTIGRAVITY=0
-select_all() { DO_CLAUDE=1; DO_CODEX=1; DO_OPENCODE=1; DO_COPILOT=1; DO_ANTIGRAVITY=1; }
+# DO_ANTIGRAVITY / DO_PI.
+DO_CLAUDE=0 DO_CODEX=0 DO_OPENCODE=0 DO_COPILOT=0 DO_ANTIGRAVITY=0 DO_PI=0
+select_all() { DO_CLAUDE=1; DO_CODEX=1; DO_OPENCODE=1; DO_COPILOT=1; DO_ANTIGRAVITY=1; DO_PI=1; }
 
 # " (found)" when the agent's command is on PATH, so the menu shows what is installed.
 found() { command -v "$1" >/dev/null 2>&1 && printf ' (found)'; }
@@ -139,10 +143,11 @@ select_targets() {
     echo "  3) opencode$(found opencode)"
     echo "  4) GitHub Copilot CLI$(found copilot)"
     echo "  5) Antigravity CLI$(found agy)"
-    echo "  6) All"
-    printf 'Choose (e.g. 1 3, or 6 for all) [6]: '
+    echo "  6) Pi$(found pi)"
+    echo "  7) All"
+    printf 'Choose (e.g. 1 3, or 7 for all) [7]: '
     read -r choice </dev/tty 2>/dev/null || read -r choice 2>/dev/null || choice=""
-    [ -z "$choice" ] && choice="6"
+    [ -z "$choice" ] && choice="7"
   fi
 
   local c
@@ -153,12 +158,13 @@ select_targets() {
       3|opencode)                      DO_OPENCODE=1 ;;
       4|copilot|copilot-cli)           DO_COPILOT=1 ;;
       5|antigravity|agy)               DO_ANTIGRAVITY=1 ;;
-      6|all|a)                         select_all ;;
+      6|pi)                            DO_PI=1 ;;
+      7|all|a)                         select_all ;;
       *) echo "  Ignoring unknown choice: $c" >&2 ;;
     esac
   done
 
-  if [ "$DO_CLAUDE$DO_CODEX$DO_OPENCODE$DO_COPILOT$DO_ANTIGRAVITY" = "00000" ]; then
+  if [ "$DO_CLAUDE$DO_CODEX$DO_OPENCODE$DO_COPILOT$DO_ANTIGRAVITY$DO_PI" = "000000" ]; then
     echo "Nothing selected; defaulting to All."
     select_all
   fi
@@ -289,6 +295,12 @@ fi
 if [ "$DO_ANTIGRAVITY" = 1 ]; then
   echo "Antigravity CLI:"
   install_json "$SRC/templates/antigravity/hooks.json" "$ANTIGRAVITY_DST" "$ANTIGRAVITY_MERGE"
+fi
+
+if [ "$DO_PI" = 1 ]; then
+  echo "Pi:"
+  # Pi auto-loads every extension in its extensions dir, so ai-notify gets a file of its own.
+  install_file "$SRC/templates/pi/extensions/ai-notify.js" "$PI_DST"
 fi
 
 echo "Done."

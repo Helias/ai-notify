@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash [COMMAND_PATH]/notify-if-unfocused.sh"
+            "command": "bash \"[COMMAND_PATH]/notify-if-unfocused.sh\""
           }
         ]
       }
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash [COMMAND_PATH]/notify-if-unfocused.sh"
+            "command": "bash \"[COMMAND_PATH]/notify-if-unfocused.sh\""
           }
         ]
       }

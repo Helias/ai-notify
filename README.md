@@ -8,8 +8,20 @@ No noise while you are watching it work, a bell when you have switched away.
 
 Here is a [Medium article](https://medium.com/engineering-in-the-age-of-ai/ai-notify-context-aware-notifications-for-multi-tasking-developers-3614635398ec) about this project.
 
-<h3>Platforms: <img src="assets/linux.png" height="18" align="top"> Linux (Ubuntu), <img src="assets/apple.svg" height="18" align="top"> macOS, and <img src="assets/windows.svg" height="18" align="top"> Windows</h3>
-<h3>Agents: <img src="assets/claude.svg" height="18" align="top"> <a href="#claude-code">Claude Code</a>, <img src="assets/codex.svg" height="18" align="top"> <a href="#codex">Codex</a>, <img src="assets/opencode.svg" height="18" align="top"> <a href="#opencode">opencode</a>, <img src="assets/copilot.svg" height="18" align="top"> <a href="#copilot-cli">GitHub Copilot CLI</a>, and <img src="assets/antigravity.svg" height="18" align="top"> <a href="#antigravity-cli">Antigravity CLI</a></h3>
+### Platforms
+
+- <img src="assets/linux.png" height="18" align="top"> Linux (Ubuntu)
+- <img src="assets/apple.svg" height="18" align="top"> macOS
+- <img src="assets/windows.svg" height="18" align="top"> Windows
+
+### Agents
+
+- <img src="assets/claude.svg" height="18" align="top"> [Claude Code](#claude-code)
+- <img src="assets/codex.svg" height="18" align="top"> [Codex](#codex)
+- <img src="assets/opencode.svg" height="18" align="top"> [opencode](#opencode)
+- <img src="assets/copilot.svg" height="18" align="top"> [GitHub Copilot CLI](#copilot-cli)
+- <img src="assets/antigravity.svg" height="18" align="top"> [Antigravity CLI](#antigravity-cli)
+- <img src="assets/pi.svg" height="18" align="top"> [Pi](#pi)
 
 ## Usage
 
@@ -35,7 +47,7 @@ its ancestor processes own the focused window. On Windows,
 - <img src="assets/linux.png" height="16" align="top"> **Linux**: focused window via a tool picked from the session type
   (X11 or Wayland) and the desktop, see [Linux focus detection](#linux-focus-detection); sound
   via the first available player, trying `paplay`, `pw-play`, `ffplay`, then `aplay`.
-- <img src="assets/apple.svg" height="16" align="top"> **macOS**: frontmost app via `osascript`, sound via `afplay`.
+- <img src="assets/apple.svg" height="16" align="top"> **macOS**: frontmost app via `lsappinfo`, sound via `afplay`.
 - <img src="assets/windows.svg" height="16" align="top"> **Windows**: foreground window via `GetForegroundWindow`/`GetWindowThreadProcessId`
   (PowerShell + Win32); sound via a built-in notification `.wav` (`System.Media.SoundPlayer`),
   falling back to a system sound. `conhost.exe`/`OpenConsole.exe` windows are resolved to their
@@ -51,7 +63,7 @@ manager. You can also install them yourself:
   (`sudo apt install xdotool`). For sound you almost certainly already have a player (`paplay` or
   `pw-play` ship with the PulseAudio/PipeWire desktop stack); only if you have none of `paplay`,
   `pw-play`, `ffplay`, or `aplay` do you need to install one, e.g. `sudo apt install ffmpeg`.
-- **macOS**: no extra tooling, `osascript` and `afplay` ship with the system.
+- **macOS**: no extra tooling, `lsappinfo` and `afplay` ship with the system.
 - **Windows**: no extra tooling. `notify-if-unfocused.ps1` and `install.ps1` use only built-in
   PowerShell (5.1+, ships with Windows) and the Win32 API — no `jq`, `xdotool`, or sound player
   to install. If your environment restricts scripts, the installer/hook commands already pass
@@ -115,7 +127,7 @@ notifications.
         "hooks": [
           {
             "type": "command",
-            "command": "bash [COMMAND_PATH]/notify-if-unfocused.sh"
+            "command": "bash \"[COMMAND_PATH]/notify-if-unfocused.sh\""
           }
         ]
       }
@@ -126,7 +138,7 @@ notifications.
         "hooks": [
           {
             "type": "command",
-            "command": "bash [COMMAND_PATH]/notify-if-unfocused.sh"
+            "command": "bash \"[COMMAND_PATH]/notify-if-unfocused.sh\""
           }
         ]
       }
@@ -158,7 +170,7 @@ its `hooks` into your existing one). It fires the script on `Stop`.
         "hooks": [
           {
             "type": "command",
-            "command": "[COMMAND_PATH]/notify-if-unfocused.sh",
+            "command": "\"[COMMAND_PATH]/notify-if-unfocused.sh\"",
             "timeout": 5
           }
         ]
@@ -332,5 +344,46 @@ Its `Stop` command is `powershell -NoProfile -ExecutionPolicy Bypass -File "[COM
 and the `ask_question` one adds `>NUL & echo {"decision":"allow"}` to it, for the same reason as above.
 `./install.sh antigravity` or `.\install.ps1 antigravity` does this for you and keeps your own
 hooks. Run `/hooks` inside Antigravity CLI to check that the hooks are loaded.
+
+</details>
+
+<a id="pi"></a>
+
+<details>
+<summary><img src="assets/pi.svg" height="18" align="top">&nbsp;<b>Pi</b></summary>
+
+Copy [`templates/pi/extensions/ai-notify.js`](templates/pi/extensions/ai-notify.js) to
+`~/.pi/agent/extensions/ai-notify.js` (`$PI_CODING_AGENT_DIR/extensions/` if you set
+`PI_CODING_AGENT_DIR`) and replace `[COMMAND_PATH]` inside it. [Pi](https://pi.dev) loads every
+extension in that folder on start, so no merge is needed. The extension runs the script on
+`agent_settled` (the agent finished and waits for your next message; skipped when you abort the
+run with Escape) and on `ui_prompt_start` (an extension dialog, such as a confirmation, waits for
+your answer). Pi itself has no tool permission prompts, so the second event only matters when an
+extension asks you something.
+
+```js
+const COMMAND = "bash";
+const ARGS = ["[COMMAND_PATH]/notify-if-unfocused.sh"];
+
+export default function (pi) {
+  pi.on("agent_settled", async (event) => {
+    if (!event?.aborted) notify();
+  });
+  pi.on("ui_prompt_start", async () => {
+    notify();
+  });
+}
+```
+
+The script starts detached, so it never delays Pi and still runs after `pi -p` exits. The
+extension passes Pi's PID and its parent's in `AI_NOTIFY_ANCESTOR_PIDS`, so on Linux the
+terminal is still found when Pi has already exited. macOS doesn't read that variable, so there
+`pi -p` can play the sound even when its terminal is focused.
+
+On <img src="assets/windows.svg" height="14" align="top"> **Windows**, use
+[`templates/pi/extensions/ai-notify.windows.js`](templates/pi/extensions/ai-notify.windows.js)
+instead, which runs `notify-if-unfocused.ps1 -TrustForegroundTerminal` through `powershell`.
+`./install.sh pi` or `.\install.ps1 pi` installs it for you. Run `/reload` inside Pi, or restart
+it, to load the extension in a session that is already open.
 
 </details>

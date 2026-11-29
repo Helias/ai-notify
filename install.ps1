@@ -31,10 +31,13 @@ $OPENCODE_LEGACY_PLUGIN = Join-Path $HomeDir '.config\opencode\plugin\notify.js'
 $CopilotHome = if ($env:COPILOT_HOME) { $env:COPILOT_HOME } else { Join-Path $HomeDir '.copilot' }
 $COPILOT_DST = Join-Path $CopilotHome 'hooks\ai-notify.json'
 $ANTIGRAVITY_DST = Join-Path $HomeDir '.gemini\config\hooks.json'
+$PiAgentDir = if ($env:PI_CODING_AGENT_DIR) { $env:PI_CODING_AGENT_DIR } else { Join-Path $HomeDir '.pi\agent' }
+$PI_DST = Join-Path $PiAgentDir 'extensions\ai-notify.js'
 
-# Render a template file with [COMMAND_PATH] replaced, returned as a string.
+# Render a template file with [COMMAND_PATH] replaced, returned as a string. A literal Replace,
+# because -replace would read a $ in the path as a regex group reference.
 function Render([string]$path) {
-  (Get-Content -LiteralPath $path -Raw) -replace '\[COMMAND_PATH\]', $SRC_FWD
+  (Get-Content -LiteralPath $path -Raw).Replace('[COMMAND_PATH]', $SRC_FWD)
 }
 
 function Backup([string]$f) {
@@ -169,10 +172,10 @@ function Install-File([string]$src, [string]$dst) {
 
 # Decide which agent configs to install. Honors args (e.g. `claude opencode` or `all`);
 # otherwise prompts.
-$DO_CLAUDE = $false; $DO_CODEX = $false; $DO_OPENCODE = $false; $DO_COPILOT = $false; $DO_ANTIGRAVITY = $false
+$DO_CLAUDE = $false; $DO_CODEX = $false; $DO_OPENCODE = $false; $DO_COPILOT = $false; $DO_ANTIGRAVITY = $false; $DO_PI = $false
 function Select-All {
   $script:DO_CLAUDE = $true; $script:DO_CODEX = $true; $script:DO_OPENCODE = $true
-  $script:DO_COPILOT = $true; $script:DO_ANTIGRAVITY = $true
+  $script:DO_COPILOT = $true; $script:DO_ANTIGRAVITY = $true; $script:DO_PI = $true
 }
 
 # ' (found)' when the agent's command is on PATH, so the menu shows what is installed.
@@ -188,9 +191,10 @@ function Select-Targets([string[]]$choice) {
     Write-Host "  3) opencode$(Found 'opencode')"
     Write-Host "  4) GitHub Copilot CLI$(Found 'copilot')"
     Write-Host "  5) Antigravity CLI$(Found 'agy')"
-    Write-Host '  6) All'
-    $reply = Read-Host 'Choose (e.g. 1 3, or 6 for all) [6]'
-    if ([string]::IsNullOrWhiteSpace($reply)) { $reply = '6' }
+    Write-Host "  6) Pi$(Found 'pi')"
+    Write-Host '  7) All'
+    $reply = Read-Host 'Choose (e.g. 1 3, or 7 for all) [7]'
+    if ([string]::IsNullOrWhiteSpace($reply)) { $reply = '7' }
     $choice = $reply -split '[\s,]+'
   }
 
@@ -201,13 +205,14 @@ function Select-Targets([string[]]$choice) {
       '^(3|opencode)$'                      { $script:DO_OPENCODE = $true }
       '^(4|copilot|copilot-cli)$'           { $script:DO_COPILOT = $true }
       '^(5|antigravity|agy)$'               { $script:DO_ANTIGRAVITY = $true }
-      '^(6|all|a)$'                         { Select-All }
+      '^(6|pi)$'                            { $script:DO_PI = $true }
+      '^(7|all|a)$'                         { Select-All }
       '^$' { }
       default { Write-Warning "  Ignoring unknown choice: $c" }
     }
   }
 
-  if (-not ($DO_CLAUDE -or $DO_CODEX -or $DO_OPENCODE -or $DO_COPILOT -or $DO_ANTIGRAVITY)) {
+  if (-not ($DO_CLAUDE -or $DO_CODEX -or $DO_OPENCODE -or $DO_COPILOT -or $DO_ANTIGRAVITY -or $DO_PI)) {
     Write-Host 'Nothing selected; defaulting to All.'
     Select-All
   }
@@ -258,6 +263,12 @@ if ($DO_COPILOT) {
 if ($DO_ANTIGRAVITY) {
   Write-Host 'Antigravity CLI:'
   Install-Json (Join-Path $SRC 'templates\antigravity\hooks.windows.json') $ANTIGRAVITY_DST ${function:Merge-NamedHooks}
+}
+
+if ($DO_PI) {
+  Write-Host 'Pi:'
+  # Pi auto-loads every extension in its extensions dir, so ai-notify gets a file of its own.
+  Install-File (Join-Path $SRC 'templates\pi\extensions\ai-notify.windows.js') $PI_DST
 }
 
 Write-Host 'Done.'
