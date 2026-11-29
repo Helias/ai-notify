@@ -193,27 +193,29 @@ warn_atspi() {
 }
 
 # Wayland has no common way to read the focused window; see the README for each desktop.
-case "$SESSION/$DESKTOP" in
-  wayland/kde)
-    if ! command -v kdotool >/dev/null 2>&1; then
-      echo "Warning: kdotool not found. On KDE Plasma it is the reliable way to read the focused"
-      echo "  window: https://github.com/jinliu/kdotool (some distributions package it, or run"
-      echo "  'cargo install kdotool'). Without it the script falls back to the accessibility bus."
-      has_atspi || warn_atspi
-    fi ;;
-  wayland/sway|wayland/hyprland)
-    if [ "$DESKTOP" = sway ]; then tool=swaymsg; else tool=hyprctl; fi
-    if ! command -v "$tool" >/dev/null 2>&1 || ! has_jq; then
-      echo "Warning: on $DESKTOP the focused window is read with $tool and jq, and one is missing."
-      echo "  The script falls back to the accessibility bus, which only GTK terminals support."
-      has_atspi || warn_atspi
-    fi ;;
-  wayland/*)
-    has_atspi || warn_atspi ;;
-  "/"*)
-    echo "Warning: no X11 or Wayland session detected, so the sound will always play."
-    echo "  Run install.sh from a desktop terminal to check the focus tools for it." ;;
-esac
+if [ "$(uname -s)" != "Darwin" ]; then
+  case "$SESSION/$DESKTOP" in
+    wayland/kde)
+      if ! command -v kdotool >/dev/null 2>&1; then
+        echo "Warning: kdotool not found. On KDE Plasma it is the reliable way to read the focused"
+        echo "  window: https://github.com/jinliu/kdotool (some distributions package it, or run"
+        echo "  'cargo install kdotool'). Without it the script falls back to the accessibility bus."
+        has_atspi || warn_atspi
+      fi ;;
+    wayland/sway|wayland/hyprland)
+      if [ "$DESKTOP" = sway ]; then tool=swaymsg; else tool=hyprctl; fi
+      if ! command -v "$tool" >/dev/null 2>&1 || ! has_jq; then
+        echo "Warning: on $DESKTOP the focused window is read with $tool and jq, and one is missing."
+        echo "  The script falls back to the accessibility bus, which only GTK terminals support."
+        has_atspi || warn_atspi
+      fi ;;
+    wayland/*)
+      has_atspi || warn_atspi ;;
+    "/"*)
+      echo "Warning: no X11 or Wayland session detected, so the sound will always play."
+      echo "  Run install.sh from a desktop terminal to check the focus tools for it." ;;
+  esac
+fi
 
 if [ "$DO_CLAUDE" = 1 ]; then
   echo "Claude Code:"
