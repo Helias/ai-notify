@@ -261,8 +261,9 @@ command waits for your approval. Turn on `Notifications` in `/config` if you wan
 terminal alert for those.
 
 On <img src="assets/windows.svg" height="14" align="top"> **Windows**, use
-[`templates/antigravity/hooks.windows.json`](templates/antigravity/hooks.windows.json) instead
-(command set to `powershell -NoProfile -ExecutionPolicy Bypass -File "[COMMAND_PATH]/notify-if-unfocused.ps1" -TrustForegroundTerminal`).
+[`templates/antigravity/hooks.windows.json`](templates/antigravity/hooks.windows.json) instead.
+Its `Stop` command is `powershell -NoProfile -ExecutionPolicy Bypass -File "[COMMAND_PATH]/notify-if-unfocused.ps1" -TrustForegroundTerminal`,
+and the `ask_question` one adds `>NUL & echo {"decision":"allow"}` to it, for the same reason as above.
 `./install.sh antigravity` or `.\install.ps1 antigravity` does this for you and keeps your own
 hooks. Run `/hooks` inside Antigravity CLI to check that the hooks are loaded.
 
