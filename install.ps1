@@ -28,7 +28,7 @@ $OPENCODE_CONFIG_DST = Join-Path $HomeDir '.config\opencode\opencode.jsonc'
 $OPENCODE_PLUGIN_DST = Join-Path $HomeDir '.config\opencode\plugin\notify.js'
 $CopilotHome = if ($env:COPILOT_HOME) { $env:COPILOT_HOME } else { Join-Path $HomeDir '.copilot' }
 $COPILOT_DST = Join-Path $CopilotHome 'hooks\ai-notify.json'
-$GEMINI_DST = Join-Path $HomeDir '.gemini\settings.json'
+$ANTIGRAVITY_DST = Join-Path $HomeDir '.gemini\config\hooks.json'
 
 # Render a template file with [COMMAND_PATH] replaced, returned as a string.
 function Render([string]$path) {
@@ -122,31 +122,12 @@ function Merge-Json($base, $overlay) {
   return $overlay
 }
 
-# Merge for Gemini's settings.json: Merge-Json would replace whole event arrays and drop the
-# user's own hooks, so append ours to each event instead. Any hook named "ai-notify" from an
-# earlier run is removed first (keeps re-runs idempotent), and so is an entry left empty by it.
-function Merge-GeminiHooks($base, $overlay) {
+# Merge for Antigravity's hooks.json, which maps hook names to their events: replace only the
+# "ai-notify" entry, so the user's own named hooks stay and re-runs are idempotent.
+function Merge-NamedHooks($base, $overlay) {
   $result = [ordered]@{}
   foreach ($p in $base.PSObject.Properties) { $result[$p.Name] = $p.Value }
-  $hooks = [ordered]@{}
-  if ($base.hooks -is [pscustomobject]) {
-    foreach ($p in $base.hooks.PSObject.Properties) { $hooks[$p.Name] = $p.Value }
-  }
-  foreach ($p in $overlay.hooks.PSObject.Properties) {
-    $kept = @()
-    foreach ($entry in @($hooks[$p.Name])) {
-      if ($null -eq $entry) { continue }
-      $inner = @($entry.hooks)
-      $others = @($inner | Where-Object { $_.name -ne 'ai-notify' })
-      if ($entry.hooks -is [array] -and $others.Count -lt $inner.Count) {
-        if ($others.Count -eq 0) { continue }
-        $entry.hooks = $others
-      }
-      $kept += $entry
-    }
-    $hooks[$p.Name] = $kept + @($p.Value)
-  }
-  $result['hooks'] = [pscustomobject]$hooks
+  foreach ($p in $overlay.PSObject.Properties) { $result[$p.Name] = $p.Value }
   return [pscustomobject]$result
 }
 
@@ -186,10 +167,10 @@ function Install-File([string]$src, [string]$dst) {
 
 # Decide which agent configs to install. Honors args (e.g. `claude opencode` or `all`);
 # otherwise prompts.
-$DO_CLAUDE = $false; $DO_CODEX = $false; $DO_OPENCODE = $false; $DO_COPILOT = $false; $DO_GEMINI = $false
+$DO_CLAUDE = $false; $DO_CODEX = $false; $DO_OPENCODE = $false; $DO_COPILOT = $false; $DO_ANTIGRAVITY = $false
 function Select-All {
   $script:DO_CLAUDE = $true; $script:DO_CODEX = $true; $script:DO_OPENCODE = $true
-  $script:DO_COPILOT = $true; $script:DO_GEMINI = $true
+  $script:DO_COPILOT = $true; $script:DO_ANTIGRAVITY = $true
 }
 
 # ' (found)' when the agent's command is on PATH, so the menu shows what is installed.
@@ -204,7 +185,7 @@ function Select-Targets([string[]]$choice) {
     Write-Host "  2) Codex$(Found 'codex')"
     Write-Host "  3) opencode$(Found 'opencode')"
     Write-Host "  4) GitHub Copilot CLI$(Found 'copilot')"
-    Write-Host "  5) Gemini CLI$(Found 'gemini')"
+    Write-Host "  5) Antigravity CLI$(Found 'agy')"
     Write-Host '  6) All'
     $reply = Read-Host 'Choose (e.g. 1 3, or 6 for all) [6]'
     if ([string]::IsNullOrWhiteSpace($reply)) { $reply = '6' }
@@ -217,14 +198,14 @@ function Select-Targets([string[]]$choice) {
       '^(2|codex)$'                         { $script:DO_CODEX = $true }
       '^(3|opencode)$'                      { $script:DO_OPENCODE = $true }
       '^(4|copilot|copilot-cli)$'           { $script:DO_COPILOT = $true }
-      '^(5|gemini|gemini-cli)$'             { $script:DO_GEMINI = $true }
+      '^(5|antigravity|agy)$'               { $script:DO_ANTIGRAVITY = $true }
       '^(6|all|a)$'                         { Select-All }
       '^$' { }
       default { Write-Warning "  Ignoring unknown choice: $c" }
     }
   }
 
-  if (-not ($DO_CLAUDE -or $DO_CODEX -or $DO_OPENCODE -or $DO_COPILOT -or $DO_GEMINI)) {
+  if (-not ($DO_CLAUDE -or $DO_CODEX -or $DO_OPENCODE -or $DO_COPILOT -or $DO_ANTIGRAVITY)) {
     Write-Host 'Nothing selected; defaulting to All.'
     Select-All
   }
@@ -263,9 +244,9 @@ if ($DO_COPILOT) {
   Install-File (Join-Path $SRC 'templates\copilot\hooks.json') $COPILOT_DST
 }
 
-if ($DO_GEMINI) {
-  Write-Host 'Gemini CLI:'
-  Install-Json (Join-Path $SRC 'templates\gemini\settings.windows.json') $GEMINI_DST ${function:Merge-GeminiHooks}
+if ($DO_ANTIGRAVITY) {
+  Write-Host 'Antigravity CLI:'
+  Install-Json (Join-Path $SRC 'templates\antigravity\hooks.windows.json') $ANTIGRAVITY_DST ${function:Merge-NamedHooks}
 }
 
 Write-Host 'Done.'

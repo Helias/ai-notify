@@ -9,7 +9,7 @@ CODEX_DST="$HOME/.codex/hooks.json"
 OPENCODE_CONFIG_DST="$HOME/.config/opencode/opencode.jsonc"
 OPENCODE_PLUGIN_DST="$HOME/.config/opencode/plugin/notify.js"
 COPILOT_DST="${COPILOT_HOME:-$HOME/.copilot}/hooks/ai-notify.json"
-GEMINI_DST="$HOME/.gemini/settings.json"
+ANTIGRAVITY_DST="$HOME/.gemini/config/hooks.json"
 
 has_jq() { command -v jq >/dev/null 2>&1; }
 
@@ -81,17 +81,9 @@ render() {
   sed "s#\[COMMAND_PATH\]#$SRC#g" "$1"
 }
 
-# jq filter for Gemini's settings.json: `*` would replace whole event arrays and drop the
-# user's own hooks, so append ours to each event instead. Any hook named "ai-notify" from an
-# earlier run is removed first (keeps re-runs idempotent), and so is an entry left empty by it.
-GEMINI_MERGE='.[0] as $old | .[1] as $new
-  | def is_ours: type == "object" and .name == "ai-notify";
-    def strip_ours:
-      [ .[] | if (.hooks | type) == "array" and any(.hooks[]; is_ours)
-              then .hooks |= map(select(is_ours | not)) | select(.hooks | length > 0)
-              else . end ];
-  $old | .hooks = reduce ($new.hooks | to_entries[]) as $e ($old.hooks // {};
-      .[$e.key] = ((.[$e.key] // []) | strip_ours) + $e.value)'
+# jq filter for Antigravity's hooks.json, which maps hook names to their events: replace only
+# the "ai-notify" entry, so the user's own named hooks stay and re-runs are idempotent.
+ANTIGRAVITY_MERGE='.[0] + .[1]'
 
 # Install a JSON config: deep-merge into an existing target with jq (new keys win), or with
 # the jq filter given as 3rd arg. Never overwrites: if the target cannot be parsed as JSON,
@@ -126,9 +118,10 @@ install_file() {
 }
 
 # Decide which agent configs to install. Honors CLI args (e.g. `./install.sh claude opencode`
-# or `all`); otherwise prompts. Sets DO_CLAUDE / DO_CODEX / DO_OPENCODE / DO_COPILOT / DO_GEMINI.
-DO_CLAUDE=0 DO_CODEX=0 DO_OPENCODE=0 DO_COPILOT=0 DO_GEMINI=0
-select_all() { DO_CLAUDE=1; DO_CODEX=1; DO_OPENCODE=1; DO_COPILOT=1; DO_GEMINI=1; }
+# or `all`); otherwise prompts. Sets DO_CLAUDE / DO_CODEX / DO_OPENCODE / DO_COPILOT /
+# DO_ANTIGRAVITY.
+DO_CLAUDE=0 DO_CODEX=0 DO_OPENCODE=0 DO_COPILOT=0 DO_ANTIGRAVITY=0
+select_all() { DO_CLAUDE=1; DO_CODEX=1; DO_OPENCODE=1; DO_COPILOT=1; DO_ANTIGRAVITY=1; }
 
 # " (found)" when the agent's command is on PATH, so the menu shows what is installed.
 found() { command -v "$1" >/dev/null 2>&1 && printf ' (found)'; }
@@ -143,7 +136,7 @@ select_targets() {
     echo "  2) Codex$(found codex)"
     echo "  3) opencode$(found opencode)"
     echo "  4) GitHub Copilot CLI$(found copilot)"
-    echo "  5) Gemini CLI$(found gemini)"
+    echo "  5) Antigravity CLI$(found agy)"
     echo "  6) All"
     printf 'Choose (e.g. 1 3, or 6 for all) [6]: '
     read -r choice </dev/tty 2>/dev/null || read -r choice 2>/dev/null || choice=""
@@ -157,13 +150,13 @@ select_targets() {
       2|codex)                         DO_CODEX=1 ;;
       3|opencode)                      DO_OPENCODE=1 ;;
       4|copilot|copilot-cli)           DO_COPILOT=1 ;;
-      5|gemini|gemini-cli)             DO_GEMINI=1 ;;
+      5|antigravity|agy)               DO_ANTIGRAVITY=1 ;;
       6|all|a)                         select_all ;;
       *) echo "  Ignoring unknown choice: $c" >&2 ;;
     esac
   done
 
-  if [ "$DO_CLAUDE$DO_CODEX$DO_OPENCODE$DO_COPILOT$DO_GEMINI" = "00000" ]; then
+  if [ "$DO_CLAUDE$DO_CODEX$DO_OPENCODE$DO_COPILOT$DO_ANTIGRAVITY" = "00000" ]; then
     echo "Nothing selected; defaulting to All."
     select_all
   fi
@@ -173,11 +166,12 @@ echo "Installing ai-notify from: $SRC"
 
 select_targets "$@"
 
-# jq is needed only to merge the JSON configs (Claude/Codex/Gemini); xdotool is a Linux runtime dep of
-# notify-if-unfocused.sh. A sound player is also needed on Linux, but desktops almost always
-# already have one (paplay/pw-play), so only offer to install ffmpeg if none is present.
+# jq is needed only to merge the JSON configs (Claude/Codex/Antigravity); xdotool is a Linux
+# runtime dep of notify-if-unfocused.sh. A sound player is also needed on Linux, but desktops
+# almost always already have one (paplay/pw-play), so only offer to install ffmpeg if none is
+# present.
 reqs=()
-{ [ "$DO_CLAUDE" = 1 ] || [ "$DO_CODEX" = 1 ] || [ "$DO_GEMINI" = 1 ]; } && reqs+=(jq)
+{ [ "$DO_CLAUDE" = 1 ] || [ "$DO_CODEX" = 1 ] || [ "$DO_ANTIGRAVITY" = 1 ]; } && reqs+=(jq)
 [ "$(uname -s)" = "Darwin" ] || reqs+=(xdotool)
 [ ${#reqs[@]} -gt 0 ] && { ensure_deps "${reqs[@]}" || true; }
 
@@ -188,7 +182,7 @@ if [ "$(uname -s)" != "Darwin" ] \
   ensure_deps ffplay || true
 fi
 
-if { [ "$DO_CLAUDE" = 1 ] || [ "$DO_CODEX" = 1 ] || [ "$DO_GEMINI" = 1 ]; } && ! has_jq; then
+if { [ "$DO_CLAUDE" = 1 ] || [ "$DO_CODEX" = 1 ] || [ "$DO_ANTIGRAVITY" = 1 ]; } && ! has_jq; then
   echo "ERROR: jq is required so existing JSON configs are merged, never overwritten." >&2
   exit 1
 fi
@@ -229,9 +223,9 @@ if [ "$DO_COPILOT" = 1 ]; then
   fi
 fi
 
-if [ "$DO_GEMINI" = 1 ]; then
-  echo "Gemini CLI:"
-  install_json "$SRC/templates/gemini/settings.json" "$GEMINI_DST" "$GEMINI_MERGE"
+if [ "$DO_ANTIGRAVITY" = 1 ]; then
+  echo "Antigravity CLI:"
+  install_json "$SRC/templates/antigravity/hooks.json" "$ANTIGRAVITY_DST" "$ANTIGRAVITY_MERGE"
 fi
 
 echo "Done."

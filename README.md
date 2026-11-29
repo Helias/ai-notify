@@ -9,7 +9,7 @@ No noise while you are watching it work, a bell when you have switched away.
 Here is a [Medium article](https://medium.com/engineering-in-the-age-of-ai/ai-notify-context-aware-notifications-for-multi-tasking-developers-3614635398ec) about this project.
 
 <h3>Platforms: <img src="assets/linux.png" height="18" align="top"> Linux (Ubuntu), <img src="assets/apple.svg" height="18" align="top"> macOS, and <img src="assets/windows.svg" height="18" align="top"> Windows</h3>
-<h3>Agents: <img src="assets/claude.svg" height="18" align="top"> <a href="#claude-code">Claude Code</a>, <img src="assets/codex.svg" height="18" align="top"> <a href="#codex">Codex</a>, <img src="assets/opencode.svg" height="18" align="top"> <a href="#opencode">opencode</a>, <img src="assets/copilot.svg" height="18" align="top"> <a href="#copilot-cli">GitHub Copilot CLI</a>, and <img src="assets/gemini.svg" height="18" align="top"> <a href="#gemini-cli">Gemini CLI</a></h3>
+<h3>Agents: <img src="assets/claude.svg" height="18" align="top"> <a href="#claude-code">Claude Code</a>, <img src="assets/codex.svg" height="18" align="top"> <a href="#codex">Codex</a>, <img src="assets/opencode.svg" height="18" align="top"> <a href="#opencode">opencode</a>, <img src="assets/copilot.svg" height="18" align="top"> <a href="#copilot-cli">GitHub Copilot CLI</a>, and <img src="assets/antigravity.svg" height="18" align="top"> <a href="#antigravity-cli">Antigravity CLI</a></h3>
 
 ## Usage
 
@@ -54,7 +54,7 @@ manager. You can also install them yourself:
   PowerShell (5.1+, ships with Windows) and the Win32 API — no `jq`, `xdotool`, or sound player
   to install. If your environment restricts scripts, the installer/hook commands already pass
   `-ExecutionPolicy Bypass`.
-- `jq` is required by `install.sh` (Linux/macOS only) to merge the Claude Code, Codex, and Gemini CLI configs. Install it with `sudo apt install jq` or
+- `jq` is required by `install.sh` (Linux/macOS only) to merge the Claude Code, Codex, and Antigravity CLI configs. Install it with `sudo apt install jq` or
   `brew install jq`. The Windows installer (`install.ps1`) does its JSON merging natively and
   needs no `jq`.
 
@@ -216,41 +216,34 @@ sound player or `xdotool`, and it reads its hooks from `~/snap/copilot-cli/commo
 
 </details>
 
-<a id="gemini-cli"></a>
+<a id="antigravity-cli"></a>
 
 <details>
-<summary><img src="assets/gemini.svg" height="18" align="top">&nbsp;<b>Gemini CLI</b></summary>
+<summary><img src="assets/antigravity.svg" height="18" align="top">&nbsp;<b>Antigravity CLI</b></summary>
 
-Add the `hooks` from [`templates/gemini/settings.json`](templates/gemini/settings.json) to
-your `~/.gemini/settings.json`, next to any hooks you already have for those events. It fires
-the script on `AfterAgent` (the agent finished its turn) and on the `ToolPermission`
-notification, which Gemini CLI sends for every confirmation dialog, including the questions it
-asks you.
+Add the `ai-notify` entry from [`templates/antigravity/hooks.json`](templates/antigravity/hooks.json)
+to `~/.gemini/config/hooks.json`, the global hooks file of Antigravity CLI (`agy`), next to any
+hooks you already have there. It fires the script on `Stop` (the agent finished its turn) and
+before the `ask_question` tool (the agent asks you a question).
 
 ```json
 {
-  "hooks": {
-    "AfterAgent": [
+  "ai-notify": {
+    "Stop": [
       {
-        "hooks": [
-          {
-            "name": "ai-notify",
-            "type": "command",
-            "command": "bash \"[COMMAND_PATH]/notify-if-unfocused.sh\"",
-            "timeout": 5000
-          }
-        ]
+        "type": "command",
+        "command": "bash \"[COMMAND_PATH]/notify-if-unfocused.sh\"",
+        "timeout": 5
       }
     ],
-    "Notification": [
+    "PreToolUse": [
       {
-        "matcher": "ToolPermission",
+        "matcher": "^ask_question$",
         "hooks": [
           {
-            "name": "ai-notify",
             "type": "command",
-            "command": "bash \"[COMMAND_PATH]/notify-if-unfocused.sh\"",
-            "timeout": 5000
+            "command": "bash \"[COMMAND_PATH]/notify-if-unfocused.sh\" >/dev/null; echo '{\"decision\":\"allow\"}'",
+            "timeout": 5
           }
         ]
       }
@@ -259,10 +252,18 @@ asks you.
 }
 ```
 
+A `PreToolUse` hook has to print a decision, and an empty one blocks the tool, so the
+`ask_question` hook prints `{"decision":"allow"}`. That only lets the question through, you still
+answer it yourself.
+
+Antigravity CLI has no hook event for tool permission prompts, so ai-notify cannot ring when a
+command waits for your approval. Turn on `Notifications` in `/config` if you want the CLI's own
+terminal alert for those.
+
 On <img src="assets/windows.svg" height="14" align="top"> **Windows**, use
-[`templates/gemini/settings.windows.json`](templates/gemini/settings.windows.json) instead
+[`templates/antigravity/hooks.windows.json`](templates/antigravity/hooks.windows.json) instead
 (command set to `powershell -NoProfile -ExecutionPolicy Bypass -File "[COMMAND_PATH]/notify-if-unfocused.ps1" -TrustForegroundTerminal`).
-`./install.sh gemini` or `.\install.ps1 gemini` does this for you and keeps your own hooks.
-Run `/hooks` inside Gemini CLI to check that the hooks are loaded.
+`./install.sh antigravity` or `.\install.ps1 antigravity` does this for you and keeps your own
+hooks. Run `/hooks` inside Antigravity CLI to check that the hooks are loaded.
 
 </details>
