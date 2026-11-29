@@ -32,8 +32,9 @@ currently focused window, walks up its own process tree, and plays a sound only 
 its ancestor processes own the focused window. On Windows,
 [`notify-if-unfocused.ps1`](notify-if-unfocused.ps1) does the same with the Win32 API.
 
-- <img src="assets/linux.png" height="16" align="top"> **Linux**: focused window via `xdotool`; sound via the first available player, trying
-  `paplay`, `pw-play`, `ffplay`, then `aplay`.
+- <img src="assets/linux.png" height="16" align="top"> **Linux**: focused window via `xdotool`, and on Wayland also via the accessibility bus
+  (AT-SPI), since `xdotool` cannot see native Wayland windows; sound via the first available
+  player, trying `paplay`, `pw-play`, `ffplay`, then `aplay`.
 - <img src="assets/apple.svg" height="16" align="top"> **macOS**: frontmost app via `osascript`, sound via `afplay`.
 - <img src="assets/windows.svg" height="16" align="top"> **Windows**: foreground window via `GetForegroundWindow`/`GetWindowThreadProcessId`
   (PowerShell + Win32); sound via a built-in notification `.wav` (`System.Media.SoundPlayer`),
@@ -45,8 +46,9 @@ its ancestor processes own the focused window. On Windows,
 `install.sh` checks for these and offers to install any that are missing using your package
 manager. You can also install them yourself:
 
-- **Linux**: `xdotool` (`sudo apt install xdotool`). Works on X11; Wayland support depends on
-  `xdotool` compatibility. For sound you almost certainly already have a player (`paplay` or
+- **Linux**: `xdotool` (`sudo apt install xdotool`). On Wayland the script also needs `python3`
+  with the AT-SPI GObject bindings (`sudo apt install python3-gi gir1.2-atspi-2.0`, already
+  present on Ubuntu desktops). See [Wayland](#wayland) for which terminals work. For sound you almost certainly already have a player (`paplay` or
   `pw-play` ship with the PulseAudio/PipeWire desktop stack); only if you have none of `paplay`,
   `pw-play`, `ffplay`, or `aplay` do you need to install one, e.g. `sudo apt install ffmpeg`.
 - **macOS**: no extra tooling, `osascript` and `afplay` ship with the system.
@@ -57,6 +59,18 @@ manager. You can also install them yourself:
 - `jq` is required by `install.sh` (Linux/macOS only). Install it with `sudo apt install jq` or
   `brew install jq`. The Windows installer (`install.ps1`) does its JSON merging natively and
   needs no `jq`.
+
+### Wayland
+
+`xdotool` only sees XWayland windows, so on a Wayland session (the default on Ubuntu and
+Fedora) the script asks the accessibility bus which app owns the focused window. This works
+with GTK terminals, which support accessibility: GNOME Terminal (tested on GNOME 50), Ptyxis
+and GNOME Console, and with any terminal running under XWayland. With a native Wayland terminal
+that has no accessibility support (e.g. kitty, Alacritty, foot), no focus information is
+available and the sound always plays.
+
+As on X11, focus is checked per terminal process: when the agent's terminal app is focused, a
+different tab or window of that same app also counts as focused.
 
 ## Configurations
 

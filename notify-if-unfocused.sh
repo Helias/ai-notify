@@ -21,18 +21,53 @@ play_sound() {
   fi
 }
 
+# PIDs of the apps that own the focused window, one per line, read from the accessibility bus.
+# Needed on Wayland, where xdotool only sees XWayland windows. GTK apps (gnome-terminal, Ptyxis,
+# GNOME Console) mark their focused window ACTIVE there; terminals without accessibility
+# support print nothing. Some apps keep a stale ACTIVE window, which is harmless here because
+# only the agent's own ancestors are matched against this list.
+focused_pids_atspi() {
+  command -v python3 >/dev/null 2>&1 || return 0
+  timeout 2s python3 - 2>/dev/null <<'PY' || :
+import gi
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi
+
+Atspi.set_timeout(500, 1000)
+desktop = Atspi.get_desktop(0)
+for i in range(desktop.get_child_count()):
+    try:
+        app = desktop.get_child_at_index(i)
+        for j in range(app.get_child_count()):
+            win = app.get_child_at_index(j)
+            if win and win.get_state_set().contains(Atspi.StateType.ACTIVE):
+                print(app.get_process_id())
+                break
+    except Exception:
+        pass
+PY
+}
+
+# Quiet when one of our ancestor processes (the terminal) owns the focused window. Another tab
+# or window of the same terminal process also counts as focused.
 notify_linux() {
-  local a p f
-  a=$(xdotool getactivewindow getwindowpid 2>/dev/null || :)
+  local ancestors=" " p
   p=$$
-  f=0
-  while [ "$p" -gt 1 ]; do
-    [ "$p" = "$a" ] && { f=1; break; }
+  while [ -n "$p" ] && [ "$p" -gt 1 ]; do
+    ancestors="$ancestors$p "
     p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
-    [ -z "$p" ] && break
   done
 
-  [ "$f" -eq 0 ] && play_sound
+  local focused
+  focused=$(xdotool getactivewindow getwindowpid 2>/dev/null || :)
+  if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    focused="$focused $(focused_pids_atspi)"
+  fi
+
+  for p in $focused; do
+    case "$ancestors" in *" $p "*) return 0 ;; esac
+  done
+  play_sound
 }
 
 notify_macos() {
