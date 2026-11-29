@@ -220,6 +220,13 @@ if [ "$DO_COPILOT" = 1 ]; then
   echo "GitHub Copilot CLI:"
   # Copilot loads every *.json in its hooks dir, so ai-notify gets a file of its own.
   install_file "$SRC/templates/copilot/hooks.json" "$COPILOT_DST"
+  # The snap runs hooks in its sandbox (no xdotool, no sound player) and reads them from its
+  # own home, so the hook never sounds. VS Code's copilot shim also falls back to the snap.
+  if [ -e /snap/bin/copilot ]; then
+    echo "  Warning: the copilot-cli snap is installed. Its hooks cannot play a sound, and VS Code's"
+    echo "  copilot shim launches it when no other Copilot CLI is on PATH. Remove it"
+    echo "  (sudo snap remove copilot-cli) and install Copilot CLI with npm, Homebrew or the install script."
+  fi
 fi
 
 if [ "$DO_GEMINI" = 1 ]; then
