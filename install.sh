@@ -164,6 +164,13 @@ if [ "$(uname -s)" != "Darwin" ] \
   ensure_deps ffplay || true
 fi
 
+if { [ "$DO_CLAUDE" = 1 ] || [ "$DO_CODEX" = 1 ]; } && ! has_jq; then
+  echo "ERROR: jq is required so existing JSON configs are merged, never overwritten." >&2
+  exit 1
+fi
+
+chmod +x "$SRC/notify-if-unfocused.sh"
+
 # On Wayland, xdotool sees only XWayland windows; the focused native window is read from the
 # accessibility bus through python3 and its Atspi GObject bindings.
 if [ "$(uname -s)" != "Darwin" ] && [ -n "${WAYLAND_DISPLAY:-}" ] \
@@ -172,13 +179,6 @@ if [ "$(uname -s)" != "Darwin" ] && [ -n "${WAYLAND_DISPLAY:-}" ] \
   echo "  play even when the terminal is focused. Install them, e.g. on Debian/Ubuntu:"
   echo "  sudo apt install python3-gi gir1.2-atspi-2.0"
 fi
-
-if { [ "$DO_CLAUDE" = 1 ] || [ "$DO_CODEX" = 1 ]; } && ! has_jq; then
-  echo "ERROR: jq is required so existing JSON configs are merged, never overwritten." >&2
-  exit 1
-fi
-
-chmod +x "$SRC/notify-if-unfocused.sh"
 
 if [ "$DO_CLAUDE" = 1 ]; then
   echo "Claude Code:"
