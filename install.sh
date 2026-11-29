@@ -149,12 +149,26 @@ echo "Installing ai-notify from: $SRC"
 
 select_targets "$@"
 
-# jq is needed only to merge the JSON configs (Claude/Codex); xdotool is a Linux runtime dep of
-# notify-if-unfocused.sh. A sound player is also needed on Linux, but desktops almost always
-# already have one (paplay/pw-play), so only offer to install ffmpeg if none is present.
+# jq is needed to merge the JSON configs (Claude/Codex). On Linux the focus tool depends on the
+# session and desktop, detected the same way notify-if-unfocused.sh does it. A sound player is
+# also needed on Linux, but desktops almost always already have one (paplay/pw-play), so only
+# offer to install ffmpeg if none is present.
 reqs=()
 { [ "$DO_CLAUDE" = 1 ] || [ "$DO_CODEX" = 1 ]; } && reqs+=(jq)
-[ "$(uname -s)" = "Darwin" ] || reqs+=(xdotool)
+SESSION="" DESKTOP=""
+if [ "$(uname -s)" != "Darwin" ]; then
+  # shellcheck source=/dev/null
+  . "$SRC/notify-if-unfocused.sh"
+  SESSION="$(session_type)"
+  DESKTOP="$(desktop_name)"
+  echo "Focus detection: ${SESSION:-no graphical} session, ${DESKTOP} desktop."
+  case "$SESSION/$DESKTOP" in
+    x11/*)                         command -v xprop >/dev/null 2>&1 || reqs+=(xdotool) ;;
+    wayland/sway|wayland/hyprland) reqs+=(jq) ;;
+    wayland/kde)                   ;;
+    wayland/*)                     reqs+=(xdotool) ;;
+  esac
+fi
 [ ${#reqs[@]} -gt 0 ] && { ensure_deps "${reqs[@]}" || true; }
 
 if [ "$(uname -s)" != "Darwin" ] \
@@ -171,14 +185,36 @@ fi
 
 chmod +x "$SRC/notify-if-unfocused.sh"
 
-# On Wayland, xdotool sees only XWayland windows; the focused native window is read from the
-# accessibility bus through python3 and its Atspi GObject bindings.
-if [ "$(uname -s)" != "Darwin" ] && [ -n "${WAYLAND_DISPLAY:-}" ] \
-   && ! python3 -c 'import gi; gi.require_version("Atspi", "2.0")' >/dev/null 2>&1; then
-  echo "Warning: Wayland session, but python3 cannot load the Atspi bindings, so the sound will"
+has_atspi() { python3 -c 'import gi; gi.require_version("Atspi", "2.0")' >/dev/null 2>&1; }
+
+warn_atspi() {
+  echo "Warning: python3 cannot load the Atspi bindings, so on this Wayland desktop the sound will"
   echo "  play even when the terminal is focused. Install them, e.g. on Debian/Ubuntu:"
   echo "  sudo apt install python3-gi gir1.2-atspi-2.0"
-fi
+}
+
+# Wayland has no common way to read the focused window; see the README for each desktop.
+case "$SESSION/$DESKTOP" in
+  wayland/kde)
+    if ! command -v kdotool >/dev/null 2>&1; then
+      echo "Warning: kdotool not found. On KDE Plasma it is the reliable way to read the focused"
+      echo "  window: https://github.com/jinliu/kdotool (some distributions package it, or run"
+      echo "  'cargo install kdotool'). Without it the script falls back to the accessibility bus."
+      has_atspi || warn_atspi
+    fi ;;
+  wayland/sway|wayland/hyprland)
+    if [ "$DESKTOP" = sway ]; then tool=swaymsg; else tool=hyprctl; fi
+    if ! command -v "$tool" >/dev/null 2>&1 || ! has_jq; then
+      echo "Warning: on $DESKTOP the focused window is read with $tool and jq, and one is missing."
+      echo "  The script falls back to the accessibility bus, which only GTK terminals support."
+      has_atspi || warn_atspi
+    fi ;;
+  wayland/*)
+    has_atspi || warn_atspi ;;
+  "/"*)
+    echo "Warning: no X11 or Wayland session detected, so the sound will always play."
+    echo "  Run install.sh from a desktop terminal to check the focus tools for it." ;;
+esac
 
 if [ "$DO_CLAUDE" = 1 ]; then
   echo "Claude Code:"
