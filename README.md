@@ -153,11 +153,12 @@ Works with opencode 2.x and with 1.x from 1.3.4 on. Files under `~/.config/openc
 
    opencode 2.x runs plugins in a background service (`opencode serve --service`), not in your
    terminal. So on Linux the plugin looks for the opencode processes that have a terminal (the
-   TUI, `opencode run`) and were started in the session's directory, and passes their PIDs to the
-   script in `AI_NOTIFY_ANCESTOR_PIDS`; their terminals then count like the agent's own. With
-   several of them, the sound stays quiet when any of their terminals is focused. A TUI showing a
-   session from another directory doesn't match, so the sound plays. On macOS and Windows the
-   service case isn't handled yet, and the sound plays even when opencode is focused.
+   TUI, `opencode run`) and were started in the session's directory, and passes their PIDs and
+   those of their parent processes to the script in `AI_NOTIFY_ANCESTOR_PIDS`; their terminals
+   then count like the agent's own. With several of them, the sound stays quiet when any of their
+   terminals is focused. A TUI showing a session from another directory doesn't match, so the
+   sound plays. On macOS and Windows the service case isn't handled yet, and the sound plays even
+   when opencode is focused.
 
    On <img src="assets/windows.svg" height="14" align="top"> **Windows**, use
    [`templates/opencode/plugins/notify.windows.js`](templates/opencode/plugins/notify.windows.js)

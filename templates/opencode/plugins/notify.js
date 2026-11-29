@@ -13,27 +13,40 @@ const notify = (env = process.env) =>
     child.on("exit", resolve);
   });
 
+// Fields of /proc/<pid>/stat from field 3 on. The command name in field 2 may contain spaces, so
+// split after its closing parenthesis.
+const statFields = (pid) => {
+  const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+  return stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+};
+const STAT_PPID = 1; // field 4
+const STAT_TTY_NR = 4; // field 7
+
 // opencode 2.x runs plugins in a background service that is not a child of any terminal, so the
 // script's own ancestors never include the user's terminal. Instead, find the opencode clients
 // that have a terminal (the TUI, `opencode run`) and were started in the session's directory, so
 // the script can check their terminals. Reads /proc, so it finds nothing outside Linux.
+//
+// Each client is passed with all its ancestors: `opencode run` exits right after the turn,
+// usually before the detached script could look up its parent.
 const terminalClients = (directory) => {
-  const pids = [];
+  const pids = new Set();
   try {
     const wanted = realpathSync(directory);
     for (const pid of readdirSync("/proc")) {
       if (!/^\d+$/.test(pid) || Number(pid) === process.pid) continue;
       try {
         if (readFileSync(`/proc/${pid}/comm`, "utf8").trim() !== "opencode") continue;
-        // Field 7 of /proc/<pid>/stat is tty_nr, 0 without a controlling terminal (the service).
-        // The command name in field 2 may contain spaces, so count from its closing parenthesis.
-        const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
-        if (Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[4]) === 0) continue;
-        if (realpathSync(`/proc/${pid}/cwd`) === wanted) pids.push(pid);
+        // tty_nr is 0 without a controlling terminal (the service).
+        if (Number(statFields(pid)[STAT_TTY_NR]) === 0) continue;
+        if (realpathSync(`/proc/${pid}/cwd`) !== wanted) continue;
+        for (let p = Number(pid); p > 1 && !pids.has(p); p = Number(statFields(p)[STAT_PPID])) {
+          pids.add(p);
+        }
       } catch {}
     }
   } catch {}
-  return pids;
+  return [...pids];
 };
 
 // One default export serves both plugin APIs: opencode 2.x calls setup(), opencode 1.x
