@@ -18,6 +18,9 @@ export default {
   // opencode 2.x has no session.idle event; a finished turn ends with session.execution.succeeded
   // or session.execution.failed. Subagent sessions (those with a parentID) are skipped so only the
   // top-level turn notifies.
+  //
+  // The service sets the plugin up once per directory it has opened, and every copy receives the
+  // events of all sessions, so each copy handles only the sessions of its own directory.
   async setup(ctx) {
     const controller = new AbortController();
     (async () => {
@@ -25,6 +28,8 @@ export default {
       for await (const event of ctx.event.subscribe({ types, signal: controller.signal })) {
         const session = await ctx.session.get({ sessionID: event.data.sessionID }).catch(() => undefined);
         if (session?.parentID) continue;
+        const directory = session?.location?.directory;
+        if (directory && ctx.location?.directory && directory !== ctx.location.directory) continue;
         await notify();
       }
     })().catch(() => {});
