@@ -151,6 +151,17 @@ notify_linux() {
     ancestors="$ancestors$p "
     p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
   done
+  # The processes in AI_NOTIFY_ANCESTOR_PIDS, and their ancestors, count as ours too. The opencode
+  # 2.x plugin runs in a background service and passes the opencode clients that have a terminal
+  # together with their parents, since `opencode run` may be gone by now. A walk stops at the
+  # first PID already listed, so a passed chain costs one walk.
+  for p in ${AI_NOTIFY_ANCESTOR_PIDS:-}; do
+    while [ -n "$p" ] && [ "$p" -gt 1 ]; do
+      case "$ancestors" in *" $p "*) break ;; esac
+      ancestors="$ancestors$p "
+      p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
+    done
+  done
 
   for p in $(focused_pids); do
     case "$ancestors" in *" $p "*) return 0 ;; esac
