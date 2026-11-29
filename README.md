@@ -62,29 +62,31 @@ manager. You can also install them yourself:
 
 ### Linux focus detection
 
+Supported Linux sessions and desktops, with the tool the script asks for the PID of the focused
+window:
+
+| Session | Desktop | Support | Method | Needs | Tested on |
+| --- | --- | --- | --- | --- | --- |
+| X11 | any | yes | `xdotool getactivewindow getwindowpid`, else `xprop` (`_NET_ACTIVE_WINDOW`, `_NET_WM_PID`) | `xdotool` or `xprop` | an xterm under XWayland on GNOME 50, with `xdotool` and with `xprop`; not on a native X11 session |
+| Wayland | GNOME | GTK terminals, and terminals under XWayland | accessibility bus (AT-SPI), plus `xdotool` for XWayland windows | `python3-gi gir1.2-atspi-2.0` (preinstalled on Ubuntu), `xdotool` | GNOME 50 with GNOME Terminal |
+| Wayland | KDE Plasma 6 | yes | `kdotool getactivewindow getwindowpid` | [`kdotool`](https://github.com/jinliu/kdotool) | stub tools only |
+| Wayland | KDE without `kdotool` | as for GNOME | as for GNOME | as for GNOME | stub tools only |
+| Wayland | sway | yes | focused node of `swaymsg -t get_tree` | `swaymsg` (ships with sway), `jq` | stub tools only |
+| Wayland | Hyprland | yes | `hyprctl activewindow -j` | `hyprctl` (ships with Hyprland), `jq` | stub tools only |
+| Wayland | other compositors | best effort, as for GNOME | as for GNOME | as for GNOME | not tested |
+| none (SSH, console) | | no, the sound always plays | none | | |
+
+The accessibility bus works with GTK terminals: GNOME Terminal, Ptyxis and GNOME Console. Native
+Wayland terminals without accessibility support (e.g. kitty, Alacritty, foot) give no focus
+information there, so on GNOME, on KDE without `kdotool` and on other compositors the sound
+always plays with them; on KDE with `kdotool`, sway and Hyprland they work.
+
 The script reads the session type from `XDG_SESSION_TYPE`, falling back to `WAYLAND_DISPLAY` and
 `DISPLAY` (sway and Hyprland started from a console report `tty`). It reads the desktop from
 `SWAYSOCK`, `HYPRLAND_INSTANCE_SIGNATURE`, then `XDG_CURRENT_DESKTOP`, `XDG_SESSION_DESKTOP` and
-`DESKTOP_SESSION`. Then it asks the matching tool for the PID of the focused window:
-
-| Session | Desktop | Method | Needs |
-| --- | --- | --- | --- |
-| X11 | any | `xdotool getactivewindow getwindowpid`, else `xprop` (`_NET_ACTIVE_WINDOW`, `_NET_WM_PID`) | `xdotool` or `xprop` |
-| Wayland | GNOME | accessibility bus (AT-SPI), plus `xdotool` for XWayland windows | `python3-gi gir1.2-atspi-2.0` (preinstalled on Ubuntu), `xdotool` |
-| Wayland | KDE Plasma 6 | `kdotool getactivewindow getwindowpid` | [`kdotool`](https://github.com/jinliu/kdotool) |
-| Wayland | KDE without `kdotool` | as for GNOME | as for GNOME |
-| Wayland | sway | focused node of `swaymsg -t get_tree` | `swaymsg` (ships with sway), `jq` |
-| Wayland | Hyprland | `hyprctl activewindow -j` | `hyprctl` (ships with Hyprland), `jq` |
-| Wayland | other | as for GNOME | as for GNOME |
-| none (SSH, console) | | none, the sound always plays | |
-
-When the method gives no answer, for example because its tool is missing, the sound plays.
-`install.sh` prints the detected session and desktop and warns about the missing tool.
-
-The accessibility bus works with GTK terminals: GNOME Terminal (tested on GNOME 50), Ptyxis and
-GNOME Console. With a native Wayland terminal that has no accessibility support (e.g. kitty,
-Alacritty, foot) on GNOME or an unknown compositor, no focus information is available and the
-sound always plays; terminals running under XWayland work through `xdotool`.
+`DESKTOP_SESSION`. When the method gives no answer, for example because its tool is missing, the
+sound plays. `install.sh` prints the detected session and desktop and warns about the missing
+tool.
 
 To pick the method yourself, set `AI_NOTIFY_FOCUS_METHOD` in the environment the agent runs in
 to `xdotool`, `atspi`, `kdotool`, `sway` or `hyprland`, or to a comma-separated list of them,
