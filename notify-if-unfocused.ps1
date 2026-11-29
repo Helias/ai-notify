@@ -219,7 +219,8 @@ if ($Diagnose) {
 
 if ($Force -or -not $focused) { Play-Sound }
 
-# Codex's Stop hook rejects empty/plain-text stdout as invalid; emit a minimal valid JSON
-# object. Harmless to Claude Code (no-op decision) and ignored by the opencode plugin.
+# Codex's Stop hook rejects empty/plain-text stdout as invalid and Gemini CLI parses stdout
+# as JSON, so emit a minimal valid JSON object. Harmless to Claude Code and Copilot CLI
+# (no-op decision) and ignored by the opencode plugin.
 if (-not $Diagnose) { Write-Output '{}' }
 exit 0

@@ -9,7 +9,7 @@ No noise while you are watching it work, a bell when you have switched away.
 Here is a [Medium article](https://medium.com/engineering-in-the-age-of-ai/ai-notify-context-aware-notifications-for-multi-tasking-developers-3614635398ec) about this project.
 
 <h3>Platforms: <img src="assets/linux.png" height="18" align="top"> Linux (Ubuntu), <img src="assets/apple.svg" height="18" align="top"> macOS, and <img src="assets/windows.svg" height="18" align="top"> Windows</h3>
-<h3>Agents: <img src="assets/claude.svg" height="18" align="top"> <a href="#claude-code">Claude Code</a>, <img src="assets/codex.svg" height="18" align="top"> <a href="#codex">Codex</a>, and <img src="assets/opencode.svg" height="18" align="top"> <a href="#opencode">opencode</a></h3>
+<h3>Agents: <img src="assets/claude.svg" height="18" align="top"> <a href="#claude-code">Claude Code</a>, <img src="assets/codex.svg" height="18" align="top"> <a href="#codex">Codex</a>, <img src="assets/opencode.svg" height="18" align="top"> <a href="#opencode">opencode</a>, <img src="assets/copilot.svg" height="18" align="top"> <a href="#copilot-cli">GitHub Copilot CLI</a>, and <img src="assets/gemini.svg" height="18" align="top"> <a href="#gemini-cli">Gemini CLI</a></h3>
 
 ## Usage
 
@@ -54,7 +54,7 @@ manager. You can also install them yourself:
   PowerShell (5.1+, ships with Windows) and the Win32 API — no `jq`, `xdotool`, or sound player
   to install. If your environment restricts scripts, the installer/hook commands already pass
   `-ExecutionPolicy Bypass`.
-- `jq` is required by `install.sh` (Linux/macOS only). Install it with `sudo apt install jq` or
+- `jq` is required by `install.sh` (Linux/macOS only) to merge the Claude Code, Codex, and Gemini CLI configs. Install it with `sudo apt install jq` or
   `brew install jq`. The Windows installer (`install.ps1`) does its JSON merging natively and
   needs no `jq`.
 
@@ -166,5 +166,102 @@ Two files under `~/.config/opencode/`:
    [`templates/opencode/plugin/notify.windows.js`](templates/opencode/plugin/notify.windows.js)
    instead — it invokes `notify-if-unfocused.ps1` via `powershell`. `.\install.ps1 opencode`
    installs it for you. (`opencode.jsonc` is identical on every platform.)
+
+</details>
+
+<a id="copilot-cli"></a>
+
+<details>
+<summary><img src="assets/copilot.svg" height="18" align="top">&nbsp;<b>GitHub Copilot CLI</b></summary>
+
+Copy [`templates/copilot/hooks.json`](templates/copilot/hooks.json) to
+`~/.copilot/hooks/ai-notify.json` (`$COPILOT_HOME/hooks/` if you set `COPILOT_HOME`). Copilot
+loads every `*.json` in that folder, so no merge is needed. It fires the script on `agentStop`
+(the agent finished its turn) and on the `permission_prompt` and `elicitation_dialog`
+notifications (a tool needs approval, or the agent asks you a question).
+
+```json
+{
+  "version": 1,
+  "hooks": {
+    "agentStop": [
+      {
+        "type": "command",
+        "bash": "bash [COMMAND_PATH]/notify-if-unfocused.sh",
+        "powershell": "powershell -NoProfile -ExecutionPolicy Bypass -File \"[COMMAND_PATH]/notify-if-unfocused.ps1\" -TrustForegroundTerminal",
+        "timeoutSec": 5
+      }
+    ],
+    "notification": [
+      {
+        "type": "command",
+        "matcher": "permission_prompt|elicitation_dialog",
+        "bash": "bash [COMMAND_PATH]/notify-if-unfocused.sh",
+        "powershell": "powershell -NoProfile -ExecutionPolicy Bypass -File \"[COMMAND_PATH]/notify-if-unfocused.ps1\" -TrustForegroundTerminal",
+        "timeoutSec": 5
+      }
+    ]
+  }
+}
+```
+
+The same file works on <img src="assets/windows.svg" height="14" align="top"> **Windows**:
+Copilot runs the `bash` command on Linux and macOS and the `powershell` one on Windows.
+`./install.sh copilot` or `.\install.ps1 copilot` installs it for you. Run `/env` inside
+Copilot to check that the hooks are loaded.
+
+Install Copilot CLI with one of the official methods (npm, Homebrew, WinGet, or the install
+script). A snap package runs hooks inside the snap sandbox, where the script cannot reach a
+sound player or `xdotool`, and it reads its hooks from `~/snap/copilot-cli/common/.copilot`.
+
+</details>
+
+<a id="gemini-cli"></a>
+
+<details>
+<summary><img src="assets/gemini.svg" height="18" align="top">&nbsp;<b>Gemini CLI</b></summary>
+
+Merge the `hooks` from [`templates/gemini/settings.json`](templates/gemini/settings.json) into
+your `~/.gemini/settings.json`. It fires the script on `AfterAgent` (the agent finished its
+turn) and on the `ToolPermission` notification, which Gemini CLI sends for every confirmation
+dialog, including the questions it asks you.
+
+```json
+{
+  "hooks": {
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "name": "ai-notify",
+            "type": "command",
+            "command": "bash [COMMAND_PATH]/notify-if-unfocused.sh",
+            "timeout": 5000
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "ToolPermission",
+        "hooks": [
+          {
+            "name": "ai-notify",
+            "type": "command",
+            "command": "bash [COMMAND_PATH]/notify-if-unfocused.sh",
+            "timeout": 5000
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+On <img src="assets/windows.svg" height="14" align="top"> **Windows**, use
+[`templates/gemini/settings.windows.json`](templates/gemini/settings.windows.json) instead
+(command set to `powershell -NoProfile -ExecutionPolicy Bypass -File "[COMMAND_PATH]/notify-if-unfocused.ps1" -TrustForegroundTerminal`).
+`./install.sh gemini` or `.\install.ps1 gemini` does the merge for you. Run `/hooks` inside
+Gemini CLI to check that the hooks are loaded.
 
 </details>

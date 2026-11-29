@@ -8,6 +8,8 @@ CLAUDE_DST="$HOME/.claude/settings.json"
 CODEX_DST="$HOME/.codex/hooks.json"
 OPENCODE_CONFIG_DST="$HOME/.config/opencode/opencode.jsonc"
 OPENCODE_PLUGIN_DST="$HOME/.config/opencode/plugin/notify.js"
+COPILOT_DST="${COPILOT_HOME:-$HOME/.copilot}/hooks/ai-notify.json"
+GEMINI_DST="$HOME/.gemini/settings.json"
 
 has_jq() { command -v jq >/dev/null 2>&1; }
 
@@ -111,21 +113,28 @@ install_file() {
 }
 
 # Decide which agent configs to install. Honors CLI args (e.g. `./install.sh claude opencode`
-# or `all`); otherwise prompts. Sets DO_CLAUDE / DO_CODEX / DO_OPENCODE.
-DO_CLAUDE=0 DO_CODEX=0 DO_OPENCODE=0
+# or `all`); otherwise prompts. Sets DO_CLAUDE / DO_CODEX / DO_OPENCODE / DO_COPILOT / DO_GEMINI.
+DO_CLAUDE=0 DO_CODEX=0 DO_OPENCODE=0 DO_COPILOT=0 DO_GEMINI=0
+select_all() { DO_CLAUDE=1; DO_CODEX=1; DO_OPENCODE=1; DO_COPILOT=1; DO_GEMINI=1; }
+
+# " (found)" when the agent's command is on PATH, so the menu shows what is installed.
+found() { command -v "$1" >/dev/null 2>&1 && printf ' (found)'; }
+
 select_targets() {
   local choice=""
   if [ "$#" -gt 0 ]; then
     choice="$*"
   else
     echo "Which agent configs do you want to install?"
-    echo "  1) Claude Code"
-    echo "  2) Codex"
-    echo "  3) opencode"
-    echo "  4) All"
-    printf 'Choose (e.g. 1 3, or 4 for all) [4]: '
+    echo "  1) Claude Code$(found claude)"
+    echo "  2) Codex$(found codex)"
+    echo "  3) opencode$(found opencode)"
+    echo "  4) GitHub Copilot CLI$(found copilot)"
+    echo "  5) Gemini CLI$(found gemini)"
+    echo "  6) All"
+    printf 'Choose (e.g. 1 3, or 6 for all) [6]: '
     read -r choice </dev/tty 2>/dev/null || read -r choice 2>/dev/null || choice=""
-    [ -z "$choice" ] && choice="4"
+    [ -z "$choice" ] && choice="6"
   fi
 
   local c
@@ -134,14 +143,16 @@ select_targets() {
       1|claude|claude-code|claudecode) DO_CLAUDE=1 ;;
       2|codex)                         DO_CODEX=1 ;;
       3|opencode)                      DO_OPENCODE=1 ;;
-      4|all|a)                         DO_CLAUDE=1; DO_CODEX=1; DO_OPENCODE=1 ;;
+      4|copilot|copilot-cli)           DO_COPILOT=1 ;;
+      5|gemini|gemini-cli)             DO_GEMINI=1 ;;
+      6|all|a)                         select_all ;;
       *) echo "  Ignoring unknown choice: $c" >&2 ;;
     esac
   done
 
-  if [ "$DO_CLAUDE$DO_CODEX$DO_OPENCODE" = "000" ]; then
+  if [ "$DO_CLAUDE$DO_CODEX$DO_OPENCODE$DO_COPILOT$DO_GEMINI" = "00000" ]; then
     echo "Nothing selected; defaulting to All."
-    DO_CLAUDE=1; DO_CODEX=1; DO_OPENCODE=1
+    select_all
   fi
 }
 
@@ -149,11 +160,11 @@ echo "Installing ai-notify from: $SRC"
 
 select_targets "$@"
 
-# jq is needed only to merge the JSON configs (Claude/Codex); xdotool is a Linux runtime dep of
+# jq is needed only to merge the JSON configs (Claude/Codex/Gemini); xdotool is a Linux runtime dep of
 # notify-if-unfocused.sh. A sound player is also needed on Linux, but desktops almost always
 # already have one (paplay/pw-play), so only offer to install ffmpeg if none is present.
 reqs=()
-{ [ "$DO_CLAUDE" = 1 ] || [ "$DO_CODEX" = 1 ]; } && reqs+=(jq)
+{ [ "$DO_CLAUDE" = 1 ] || [ "$DO_CODEX" = 1 ] || [ "$DO_GEMINI" = 1 ]; } && reqs+=(jq)
 [ "$(uname -s)" = "Darwin" ] || reqs+=(xdotool)
 [ ${#reqs[@]} -gt 0 ] && { ensure_deps "${reqs[@]}" || true; }
 
@@ -164,7 +175,7 @@ if [ "$(uname -s)" != "Darwin" ] \
   ensure_deps ffplay || true
 fi
 
-if { [ "$DO_CLAUDE" = 1 ] || [ "$DO_CODEX" = 1 ]; } && ! has_jq; then
+if { [ "$DO_CLAUDE" = 1 ] || [ "$DO_CODEX" = 1 ] || [ "$DO_GEMINI" = 1 ]; } && ! has_jq; then
   echo "ERROR: jq is required so existing JSON configs are merged, never overwritten." >&2
   exit 1
 fi
@@ -190,6 +201,17 @@ if [ "$DO_OPENCODE" = 1 ]; then
     install_file "$SRC/templates/opencode/opencode.jsonc" "$OPENCODE_CONFIG_DST"
   fi
   install_file "$SRC/templates/opencode/plugin/notify.js" "$OPENCODE_PLUGIN_DST"
+fi
+
+if [ "$DO_COPILOT" = 1 ]; then
+  echo "GitHub Copilot CLI:"
+  # Copilot loads every *.json in its hooks dir, so ai-notify gets a file of its own.
+  install_file "$SRC/templates/copilot/hooks.json" "$COPILOT_DST"
+fi
+
+if [ "$DO_GEMINI" = 1 ]; then
+  echo "Gemini CLI:"
+  install_json "$SRC/templates/gemini/settings.json" "$GEMINI_DST"
 fi
 
 echo "Done."

@@ -1,0 +1,29 @@
+{
+  "hooks": {
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "name": "ai-notify",
+            "type": "command",
+            "command": "bash [COMMAND_PATH]/notify-if-unfocused.sh",
+            "timeout": 5000
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "ToolPermission",
+        "hooks": [
+          {
+            "name": "ai-notify",
+            "type": "command",
+            "command": "bash [COMMAND_PATH]/notify-if-unfocused.sh",
+            "timeout": 5000
+          }
+        ]
+      }
+    ]
+  }
+}
