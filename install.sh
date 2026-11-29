@@ -149,12 +149,14 @@ echo "Installing ai-notify from: $SRC"
 
 select_targets "$@"
 
-# jq is needed to merge the JSON configs (Claude/Codex). On Linux the focus tool depends on the
-# session and desktop, detected the same way notify-if-unfocused.sh does it. A sound player is
-# also needed on Linux, but desktops almost always already have one (paplay/pw-play), so only
-# offer to install ffmpeg if none is present.
+# jq is needed only to merge the JSON configs (Claude/Codex); xdotool is a Linux runtime dep of
+# notify-if-unfocused.sh. A sound player is also needed on Linux, but desktops almost always
+# already have one (paplay/pw-play), so only offer to install ffmpeg if none is present.
 reqs=()
 { [ "$DO_CLAUDE" = 1 ] || [ "$DO_CODEX" = 1 ]; } && reqs+=(jq)
+[ "$(uname -s)" = "Darwin" ] || reqs+=(xdotool)
+# The focus check depends on the session and desktop, detected by sourcing the script itself.
+# xdotool covers X11 and XWayland windows everywhere; sway and Hyprland also need jq.
 SESSION="" DESKTOP=""
 if [ "$(uname -s)" != "Darwin" ]; then
   # shellcheck source=/dev/null
@@ -163,10 +165,7 @@ if [ "$(uname -s)" != "Darwin" ]; then
   DESKTOP="$(desktop_name)"
   echo "Focus detection: ${SESSION:-no graphical} session, ${DESKTOP} desktop."
   case "$SESSION/$DESKTOP" in
-    x11/*)                         command -v xprop >/dev/null 2>&1 || reqs+=(xdotool) ;;
-    wayland/sway|wayland/hyprland) reqs+=(jq) ;;
-    wayland/kde)                   ;;
-    wayland/*)                     reqs+=(xdotool) ;;
+    wayland/sway|wayland/hyprland) [[ " ${reqs[*]} " == *" jq "* ]] || reqs+=(jq) ;;
   esac
 fi
 [ ${#reqs[@]} -gt 0 ] && { ensure_deps "${reqs[@]}" || true; }
