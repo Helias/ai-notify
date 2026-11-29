@@ -10,7 +10,7 @@ Here is a [Medium article](https://medium.com/engineering-in-the-age-of-ai/ai-no
 
 ### Platforms
 
-- <img src="assets/linux.png" height="18" align="top"> Linux (Ubuntu)
+- <img src="assets/linux.png" height="18" align="top"> Linux
 - <img src="assets/apple.svg" height="18" align="top"> macOS
 - <img src="assets/windows.svg" height="18" align="top"> Windows
 
