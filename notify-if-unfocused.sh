@@ -45,19 +45,39 @@ focused_pids_xdotool() {
 focused_pids_atspi() {
   command -v python3 >/dev/null 2>&1 || return 0
   timeout 2s python3 - 2>/dev/null <<'PY' || :
-import gi
-gi.require_version("Atspi", "2.0")
-from gi.repository import Atspi
+from gi.repository import Gio, GLib
 
-Atspi.set_timeout(500, 1000)
-desktop = Atspi.get_desktop(0)
-for i in range(desktop.get_child_count()):
+# Not libatspi: with at-spi2-core before 2.60.7 each client leaks file handles in every GTK 3 app.
+ACCESSIBLE = "org.a11y.atspi.Accessible"
+ACTIVE = 1 << 1  # ATSPI_STATE_ACTIVE, in the first word of GetState
+
+
+def call(bus, name, path, interface, method, args=None):
+    return bus.call_sync(name, path, interface, method, args, None,
+                         Gio.DBusCallFlags.NO_AUTO_START, 500, None).unpack()
+
+
+def is_active(bus, name, window):
     try:
-        app = desktop.get_child_at_index(i)
-        for j in range(app.get_child_count()):
-            win = app.get_child_at_index(j)
-            if win and win.get_state_set().contains(Atspi.StateType.ACTIVE):
-                print(app.get_process_id(), flush=True)
+        return call(bus, name, window, ACCESSIBLE, "GetState")[0][0] & ACTIVE
+    except Exception:
+        return False
+
+
+session = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+address = call(session, "org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus", "GetAddress")[0]
+flags = Gio.DBusConnectionFlags
+bus = Gio.DBusConnection.new_for_address_sync(
+    address, flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION, None, None)
+apps = call(bus, "org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root",
+            ACCESSIBLE, "GetChildren")[0]
+for app, root in apps:
+    try:
+        for name, window in call(bus, app, root, ACCESSIBLE, "GetChildren")[0]:
+            if is_active(bus, name, window):
+                print(call(bus, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                           "org.freedesktop.DBus", "GetConnectionUnixProcessID",
+                           GLib.Variant("(s)", (app,)))[0], flush=True)
                 break
     except Exception:
         pass

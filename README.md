@@ -80,7 +80,7 @@ window:
 | Session | Desktop | Support | Method | Needs | Tested on |
 | --- | --- | --- | --- | --- | --- |
 | X11 | any | yes | `xdotool getactivewindow getwindowpid`, else `xprop` (`_NET_ACTIVE_WINDOW`, `_NET_WM_PID`) | `xdotool` or `xprop` | an xterm under XWayland on GNOME 50, with `xdotool` and with `xprop`; not on a native X11 session |
-| Wayland | GNOME | GTK terminals, and terminals under XWayland | accessibility bus (AT-SPI), plus `xdotool` for XWayland windows | `python3-gi gir1.2-atspi-2.0` (preinstalled on Ubuntu), `xdotool` | GNOME 50 with GNOME Terminal |
+| Wayland | GNOME | GTK terminals, and terminals under XWayland | accessibility bus (AT-SPI), plus `xdotool` for XWayland windows | `python3-gi` (preinstalled on Ubuntu), `xdotool` | GNOME 50 with GNOME Terminal |
 | Wayland | KDE Plasma 6 | yes | `kdotool getactivewindow getwindowpid` | [`kdotool`](https://github.com/jinliu/kdotool) | stub tools only |
 | Wayland | KDE without `kdotool` | as for GNOME | as for GNOME | as for GNOME | stub tools only |
 | Wayland | sway | yes | focused node of `swaymsg -t get_tree` | `swaymsg` (ships with sway), `jq` | stub tools only |

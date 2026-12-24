@@ -210,12 +210,12 @@ fi
 
 chmod +x "$SRC/notify-if-unfocused.sh"
 
-has_atspi() { python3 -c 'import gi; gi.require_version("Atspi", "2.0")' >/dev/null 2>&1; }
+has_atspi() { python3 -c 'from gi.repository import Gio' >/dev/null 2>&1; }
 
 warn_atspi() {
-  echo "Warning: python3 cannot load the Atspi bindings, so on this Wayland desktop the sound will"
+  echo "Warning: python3 cannot load the GObject bindings, so on this Wayland desktop the sound will"
   echo "  play even when the terminal is focused. Install them, e.g. on Debian/Ubuntu:"
-  echo "  sudo apt install python3-gi gir1.2-atspi-2.0"
+  echo "  sudo apt install python3-gi"
 }
 
 # Wayland has no common way to read the focused window; see the README for each desktop.
