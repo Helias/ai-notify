@@ -2,11 +2,12 @@
 
 # Succeeds when the sound played or the player timed out. Players hang instead of failing when
 # another program holds the sound device, and the agent waits for this script. The other players
-# would hang on the same device, so a timeout ends the search too.
+# would hang on the same device, so a timeout ends the search too. It is told apart from a failure
+# by the time spent, since BusyBox timeout has no exit code of its own for it.
 try_player() {
   command -v "$1" >/dev/null 2>&1 || return 1
-  timeout 3s "$@" >/dev/null 2>&1
-  case $? in 0|124) return 0 ;; *) return 1 ;; esac
+  local start=$SECONDS
+  timeout 3s "$@" >/dev/null 2>&1 || [ $((SECONDS - start)) -ge 3 ]
 }
 
 # Play through the first available player. paplay/pw-play ship with the PulseAudio/PipeWire
