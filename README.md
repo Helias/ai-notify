@@ -47,6 +47,8 @@ its ancestor processes own the focused window. On Windows,
 - <img src="assets/linux.png" height="16" align="top"> **Linux**: focused window via a tool picked from the session type
   (X11 or Wayland) and the desktop, see [Linux focus detection](#linux-focus-detection); sound
   via the first available player, trying `paplay`, `pw-play`, `ffplay`, then `aplay`.
+  If the player hangs, for example because another program holds the sound device, it is stopped
+  after 3 seconds so the agent does not wait for it.
 - <img src="assets/apple.svg" height="16" align="top"> **macOS**: frontmost app via `lsappinfo`, sound via `afplay`.
 - <img src="assets/windows.svg" height="16" align="top"> **Windows**: foreground window via `GetForegroundWindow`/`GetWindowThreadProcessId`
   (PowerShell + Win32); sound via a built-in notification `.wav` (`System.Media.SoundPlayer`),
