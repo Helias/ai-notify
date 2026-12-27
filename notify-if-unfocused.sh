@@ -1,5 +1,14 @@
 #!/usr/bin/env bash
 
+# Succeeds when the sound played or the player timed out. Players hang instead of failing when
+# another program holds the sound device, and the agent waits for this script. The other players
+# would hang on the same device, so a timeout ends the search too.
+try_player() {
+  command -v "$1" >/dev/null 2>&1 || return 1
+  timeout 3s "$@" >/dev/null 2>&1
+  case $? in 0|124) return 0 ;; *) return 1 ;; esac
+}
+
 # Play through the first available player. paplay/pw-play ship with the PulseAudio/PipeWire
 # stack already present on desktops, so most users need no extra install; ffplay (ffmpeg) and
 # aplay are fallbacks. aplay handles WAV only, so it gets a WAV sound.
@@ -7,18 +16,11 @@ play_sound() {
   local oga=/usr/share/sounds/freedesktop/stereo/bell.oga
   local wav=/usr/share/sounds/alsa/Front_Center.wav
 
-  if command -v paplay >/dev/null 2>&1; then
-    paplay "$oga" >/dev/null 2>&1 && return
-  fi
-  if command -v pw-play >/dev/null 2>&1; then
-    pw-play "$oga" >/dev/null 2>&1 && return
-  fi
-  if command -v ffplay >/dev/null 2>&1; then
-    timeout 3s ffplay -nodisp -autoexit -loglevel quiet "$oga" >/dev/null 2>&1 && return
-  fi
-  if command -v aplay >/dev/null 2>&1; then
-    aplay "$wav" >/dev/null 2>&1 && return
-  fi
+  try_player paplay "$oga" \
+    || try_player pw-play "$oga" \
+    || try_player ffplay -nodisp -autoexit -loglevel quiet "$oga" \
+    || try_player aplay "$wav" \
+    || :
 }
 
 # Focus detectors. Each prints the PIDs that own the focused window, one per line, and prints
